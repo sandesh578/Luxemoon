@@ -3,7 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import { ReviewSchema } from '@/lib/review-validation';
 import { getUserSession } from '@/lib/auth';
-import { getClientIp } from '@/lib/rate-limit';
+import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
+import { assertSameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -64,6 +65,9 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) {
       return NextResponse.json({ error: 'You must be logged in to write a review' }, { status: 401 });
@@ -74,18 +78,18 @@ export async function POST(req: Request) {
     const ip = getClientIp(req);
 
     // Rate limit: 5 reviews per IP per hour
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const recentReviewsCount = await prisma.review.count({
-      where: {
-        ipAddress: ip,
-        createdAt: { gt: oneHourAgo },
-      },
+    const reviewLimit = await checkAndRecordRateLimit({
+      scope: 'review_submit',
+      key: `${ip}:${session.userId}`,
+      limit: 5,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
     });
 
-    if (recentReviewsCount >= 5) {
+    if (!reviewLimit.allowed) {
       return NextResponse.json(
         { error: 'Too many reviews. Please try again later.' },
-        { status: 429 }
+        { status: 429, headers: { 'Retry-After': String(reviewLimit.retryAfterSeconds) } }
       );
     }
 

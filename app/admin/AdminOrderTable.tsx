@@ -162,6 +162,7 @@ export const AdminOrderTable = ({
     updatedAt: Date;
   } | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [refundAmountInput, setRefundAmountInput] = useState('');
   const [trackingInput, setTrackingInput] = useState<Record<string, { tracking: string; courier: string }>>({});
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
   const [bulkLoading, setBulkLoading] = useState(false);
@@ -259,7 +260,8 @@ export const AdminOrderTable = ({
     newStatus: string,
     phone: string,
     updatedAt: Date,
-    reason?: string
+    reason?: string,
+    refundAmount?: number
   ) => {
     setLoadingId(orderId);
     const tracking = trackingInput[orderId];
@@ -270,7 +272,8 @@ export const AdminOrderTable = ({
       updatedAt,
       reason,
       tracking?.tracking,
-      tracking?.courier
+      tracking?.courier,
+      refundAmount
     );
     setLoadingId(null);
     if (result.success) {
@@ -379,7 +382,6 @@ export const AdminOrderTable = ({
             : o
         )
       );
-      router.refresh();
     } else {
       toast.error('Failed to update payment status');
     }
@@ -1122,7 +1124,6 @@ export const AdminOrderTable = ({
                                                 )
                                               );
                                             }
-                                            router.refresh();
                                           } else {
                                             toast.error('Failed to update notes');
                                           }
@@ -1341,28 +1342,53 @@ export const AdminOrderTable = ({
         onCancel={() => {
           setConfirmAction(null);
           setCancelReason('');
+          setRefundAmountInput('');
         }}
         onConfirm={() => {
           if (confirmAction) {
+            const parsedRefund =
+              confirmAction.status === 'REFUNDED' && refundAmountInput.trim()
+                ? Number(refundAmountInput)
+                : undefined;
             void executeStatusChange(
               confirmAction.orderId,
               confirmAction.status,
               confirmAction.phone,
               confirmAction.updatedAt,
-              cancelReason || 'No reason provided'
+              cancelReason || 'No reason provided',
+              Number.isFinite(parsedRefund) && (parsedRefund as number) > 0 ? parsedRefund : undefined
             );
           }
           setConfirmAction(null);
           setCancelReason('');
+          setRefundAmountInput('');
         }}
       >
-        <input
-          autoFocus
-          placeholder="Reason or refund note"
-          value={cancelReason}
-          onChange={(e) => setCancelReason(e.target.value)}
-          className="w-full p-3 border border-stone-200 rounded-xl text-sm focus:ring-2 focus:ring-red-200 focus:border-red-500 outline-none transition-all"
-        />
+        <div className="space-y-3">
+          {confirmAction?.status === 'REFUNDED' && (
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1">
+                Refund Amount (optional, defaults to full order total)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Leave blank for full refund"
+                value={refundAmountInput}
+                onChange={(e) => setRefundAmountInput(e.target.value)}
+                className="w-full p-3 border border-stone-200 rounded-xl text-sm focus:ring-2 focus:ring-red-200 focus:border-red-500 outline-none transition-all"
+              />
+            </div>
+          )}
+          <input
+            autoFocus
+            placeholder="Reason or refund note"
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            className="w-full p-3 border border-stone-200 rounded-xl text-sm focus:ring-2 focus:ring-red-200 focus:border-red-500 outline-none transition-all"
+          />
+        </div>
       </ConfirmModal>
     </div>
   );

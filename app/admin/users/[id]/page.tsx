@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ArrowLeft, User, MapPin, Package, FileText, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { revalidatePath } from 'next/cache';
-import { verifyAdmin } from '@/lib/auth';
+import { requireAdminPage, verifyAdmin } from '@/lib/auth';
 import { recordAdminAuditLog } from '@/lib/audit';
 import { getSiteConfig } from '@/lib/settings-server';
 import { formatCurrency, normalizeCurrencyCode } from '@/lib/currency';
@@ -59,7 +59,7 @@ export default async function AdminUserDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ orderPage?: string }>;
 }) {
-  await verifyAdmin();
+  await requireAdminPage();
   const { id } = await params;
   const sp = await searchParams;
   const orderPage = Math.max(1, Number.parseInt(sp.orderPage || '1', 10) || 1);

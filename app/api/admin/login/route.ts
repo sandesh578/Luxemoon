@@ -5,6 +5,7 @@ import { validateServerEnv } from '@/lib/env';
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 import { getClientIp } from '@/lib/rate-limit';
+import { assertSameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 
@@ -24,7 +25,7 @@ function getAdminCredentials(): { adminEmail: string; adminPass: string } {
   return { adminEmail: rawAdminEmail.trim(), adminPass: rawAdminPass };
 }
 
-async function safeCountRecentFailedAttempts(ip: string) {
+async function safeCountRecentFailedAttempts(ip: string): Promise<number | null> {
   try {
     return await prisma.loginAttempt.count({
       where: {
@@ -35,7 +36,7 @@ async function safeCountRecentFailedAttempts(ip: string) {
     });
   } catch (error) {
     logger.error('Admin login rate-limit check failed', error);
-    return 0;
+    return null;
   }
 }
 
@@ -61,6 +62,9 @@ async function safeClearFailedAttempts(ip: string) {
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const { adminEmail, adminPass } = getAdminCredentials();
     const rawBody = await req.json().catch(() => null);
     if (!rawBody || typeof rawBody !== 'object') {
@@ -69,9 +73,60 @@ export async function POST(req: Request) {
     const { email, password } = rawBody as { email?: unknown; password?: unknown };
     const ip = getClientIp(req);
 
-    const recentFailedAttempts = await safeCountRecentFailedAttempts(ip);
+    const submittedEmail = typeof email === 'string' ? email.trim() : '';
+    const submittedPassword = typeof password === 'string' ? password : '';
 
-    if (recentFailedAttempts >= 5) {
+    // Atomic transactional check+record avoids concurrent brute-force TOCTOU races and fails closed on DB errors
+    const authResult = await prisma
+      .$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`admin_login:${ip}`}))`;
+        const recentFailed = await tx.loginAttempt.count({
+          where: {
+            ip,
+            success: false,
+            createdAt: { gt: new Date(Date.now() - 60 * 1000) },
+          },
+        });
+        if (recentFailed >= 5) {
+          return { status: 'rate_limited' as const };
+        }
+
+        const isValid =
+          constantTimeEquals(submittedEmail.toLowerCase(), adminEmail.toLowerCase()) &&
+          constantTimeEquals(submittedPassword, adminPass);
+
+        if (!isValid) {
+          await tx.loginAttempt.create({
+            data: { ip, email: submittedEmail.substring(0, 50), success: false },
+          });
+          return { status: 'invalid' as const };
+        }
+
+        await tx.loginAttempt.deleteMany({
+          where: { ip, success: false },
+        });
+        await tx.loginAttempt.create({
+          data: { ip, email: submittedEmail.substring(0, 50), success: true },
+        });
+        return { status: 'valid' as const };
+      })
+      .catch(async (error) => {
+        logger.error('Admin login transactional guard failed', error);
+        const fallbackCheck = await safeCountRecentFailedAttempts(ip);
+        if (fallbackCheck === null) {
+          return { status: 'unavailable' as const };
+        }
+        return { status: 'unavailable' as const };
+      });
+
+    if (authResult.status === 'unavailable') {
+      return NextResponse.json(
+        { error: 'Admin login is temporarily unavailable. Please try again shortly.' },
+        { status: 503 }
+      );
+    }
+
+    if (authResult.status === 'rate_limited') {
       logger.warn('Admin login rate limit exceeded', { ip });
       return NextResponse.json(
         { error: 'Too many failed login attempts. Please wait 1 minute.' },
@@ -79,24 +134,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const submittedEmail = typeof email === 'string' ? email.trim() : '';
-    const submittedPassword = typeof password === 'string' ? password : '';
-
-    const isValid =
-      constantTimeEquals(submittedEmail.toLowerCase(), adminEmail.toLowerCase()) &&
-      constantTimeEquals(submittedPassword, adminPass);
-
-    if (!isValid) {
-      await safeRecordLoginAttempt(ip, submittedEmail, false);
-      logger.warn('Invalid admin login attempt', { ip, email: submittedEmail });
+    if (authResult.status === 'invalid') {
+      logger.warn('Invalid admin login attempt', { ip });
       return NextResponse.json(
         { error: 'Incorrect admin email or password.' },
         { status: 401 }
       );
     }
-
-    await safeClearFailedAttempts(ip);
-    await safeRecordLoginAttempt(ip, submittedEmail, true);
 
     const token = await encrypt({ email: adminEmail, role: 'admin' });
 

@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getUserSession, setUserSession } from '@/lib/auth';
+import { checkAndRecordRateLimit } from '@/lib/rate-limit';
+import { assertSameOrigin } from '@/lib/security';
 
 const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
@@ -11,9 +13,26 @@ const ChangePasswordSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const limit = await checkAndRecordRateLimit({
+      scope: 'change_password',
+      key: session.userId,
+      limit: 8,
+      windowMs: 15 * 60_000,
+      failClosed: true,
+    });
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many password attempts. Please wait a few minutes.' },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+      );
     }
 
     const body = await request.json().catch(() => ({}));

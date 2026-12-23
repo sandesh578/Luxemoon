@@ -7,7 +7,7 @@ import { Providers } from "@/components/Providers";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ClientOverlays } from "@/components/ClientOverlays";
-import { getHomepageNotice, getSiteConfig } from "@/lib/settings-server";
+import { getHomepageNotice, getPublicLayoutConfig } from "@/lib/settings-server";
 import { validateServerEnv } from "@/lib/env";
 import { DEFAULT_LOCALE } from "@/lib/i18n";
 import { normalizeCurrencyCode } from "@/lib/currency";
@@ -48,11 +48,6 @@ const SAFE_SITE_CONFIG = {
   qrPaymentImageUrl: null,
   qrPaymentInstructions: "Scan with Fonepay, eSewa, or Khalti and enter your transaction code or share the screenshot on WhatsApp.",
   footerContent: "<p>3-step Korean Nano Botox haircare system built for stronger roots, deep nourishment, and smooth frizz-controlled shine across Nepal.</p>",
-  privacyPolicy: "<h2>Privacy Policy</h2><p>We respect your privacy. Your data is never sold.</p>",
-  termsConditions: "<h2>Terms & Conditions</h2><p>By using this site, you agree to our terms.</p>",
-  aboutContent: "<h2>Our Story</h2><p>Luxe Moon Nepal is premium Korean haircare crafted for Nepal.</p>",
-  emailNotificationsEnabled: false,
-  smsNotificationsEnabled: false,
   taxRatePercent: 0,
   taxIncludedInPrice: true,
   noticeBarEnabled: false,
@@ -86,7 +81,7 @@ export async function generateMetadata(): Promise<Metadata> {
   } catch (e) {
     console.warn("Environment validation skipped or failed during build:", e instanceof Error ? e.message : e);
   }
-  const config = await getSiteConfig().catch(() => SAFE_SITE_CONFIG);
+  const config = await getPublicLayoutConfig().catch(() => SAFE_SITE_CONFIG);
   const configuredBaseUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || '';
   const normalizedBaseUrl = configuredBaseUrl
     ? (/^https?:\/\//i.test(configuredBaseUrl) ? configuredBaseUrl : `https://${configuredBaseUrl}`)
@@ -143,7 +138,7 @@ export default async function RootLayout({
   }
   const [rawConfig, noticeBar] = await Promise.all([
     Promise.race([
-      getSiteConfig().catch(() => SAFE_SITE_CONFIG as any),
+      getPublicLayoutConfig().catch(() => SAFE_SITE_CONFIG as any),
       new Promise<typeof SAFE_SITE_CONFIG>((resolve) =>
         setTimeout(() => resolve(SAFE_SITE_CONFIG as any), 800)
       )

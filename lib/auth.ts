@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { encrypt, decrypt } from './auth-edge';
@@ -18,6 +19,10 @@ export async function getSession(): Promise<AdminSession | null> {
   try {
     const payload = await decrypt(session);
     if (payload.role !== 'admin' || typeof payload.email !== 'string' || !payload.email) {
+      return null;
+    }
+    const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+    if (configuredAdminEmail && payload.email.trim().toLowerCase() !== configuredAdminEmail) {
       return null;
     }
     return { email: payload.email, role: 'admin' };
@@ -54,7 +59,7 @@ export async function requireAdminPage(): Promise<AdminSession> {
 
 // ─── USER SESSION ───────────────────────────────
 
-export async function getUserSession(): Promise<{ userId: string; email: string; name: string } | null> {
+export const getUserSession = cache(async (): Promise<{ userId: string; email: string; name: string } | null> => {
   const session = (await cookies()).get('user-session')?.value;
   if (!session) return null;
   try {
@@ -95,7 +100,7 @@ export async function getUserSession(): Promise<{ userId: string; email: string;
   } catch {
     return null;
   }
-}
+});
 
 export async function setUserSession(user: { id: string; email: string; name: string }) {
   const token = await encrypt({

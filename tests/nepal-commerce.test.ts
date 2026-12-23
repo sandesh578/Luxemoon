@@ -21,6 +21,7 @@ import { calculateDiscountedPrice } from '../lib/settings';
 
 // 1. Nepal phone normalization & validation
 assert.equal(normalizeNepalPhone('+977 9841234567'), '9841234567');
+assert.equal(normalizeNepalPhone('+977 09841234567'), '9841234567');
 assert.equal(normalizeNepalPhone('977-9801234567'), '9801234567');
 assert.equal(normalizeNepalPhone('09841234567'), '9841234567');
 assert.equal(normalizeNepalPhone('98412 34567'), '9841234567');

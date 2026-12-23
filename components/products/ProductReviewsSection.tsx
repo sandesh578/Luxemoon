@@ -6,6 +6,12 @@ import { OptimizedImage as Image } from '@/components/OptimizedImage';
 import { optimizeImage } from '@/lib/image';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
+import {
+  getOrFetchSession,
+  readCachedSession,
+  SESSION_CHANGED_EVENT,
+  type SessionState,
+} from '@/lib/session-client';
 
 interface Review {
   id: string;
@@ -27,15 +33,6 @@ type Props = {
 };
 
 const REVIEWS_PER_PAGE = 10;
-
-type SessionState = {
-  authenticated: boolean;
-  user?: {
-    userId?: string;
-    email?: string;
-    name?: string;
-  };
-};
 
 export default function ProductReviewsSection({ productId, reviews = [] }: Props) {
   const router = useRouter();
@@ -64,17 +61,26 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
   const [reviewPage, setReviewPage] = useState(1);
 
   const fetchSession = useCallback(async () => {
-    try {
-      const response = await fetch('/api/auth/session', { cache: 'no-store' });
-      const data = (await response.json()) as SessionState;
-      if (data?.authenticated) {
-        setSession(data);
-        setReviewForm(prev => ({ ...prev, userName: data.user?.name || '' }));
+    const cached = readCachedSession();
+    if (cached) {
+      if (cached.authenticated) {
+        setSession(cached);
+        setReviewForm(prev => ({ ...prev, userName: prev.userName || cached.user?.name || '' }));
       } else {
         setSession({ authenticated: false });
       }
-    } catch {
-      setSession({ authenticated: false });
+      setLoadingSession(false);
+      return;
+    }
+
+    try {
+      const normalized = await getOrFetchSession();
+      if (normalized.authenticated) {
+        setSession(normalized);
+        setReviewForm(prev => ({ ...prev, userName: prev.userName || normalized.user?.name || '' }));
+      } else {
+        setSession({ authenticated: false });
+      }
     } finally {
       setLoadingSession(false);
     }
@@ -82,6 +88,17 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
 
   useEffect(() => {
     fetchSession();
+    const onSessionChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<SessionState>).detail;
+      if (detail?.authenticated) {
+        setSession(detail);
+        setReviewForm(prev => ({ ...prev, userName: prev.userName || detail.user?.name || '' }));
+      } else {
+        setSession({ authenticated: false });
+      }
+    };
+    window.addEventListener(SESSION_CHANGED_EVENT, onSessionChanged);
+    return () => window.removeEventListener(SESSION_CHANGED_EVENT, onSessionChanged);
   }, [fetchSession]);
 
   const safeReviews = useMemo(() => Array.isArray(reviews) ? reviews : [], [reviews]);

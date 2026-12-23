@@ -13,8 +13,9 @@ import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
 import { getUserSession } from '@/lib/auth';
 import { decrypt, encryptWithExpiration } from '@/lib/auth-edge';
 import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
-import { getClientIp } from '@/lib/rate-limit';
+import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 import { isSafeHttpUrl } from '@/lib/review-validation';
+import { assertSameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 
@@ -176,19 +177,24 @@ async function attachOrderReceiptCookie(res: NextResponse, orderId: string) {
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const body = await req.json().catch(() => ({}));
     const ip = getClientIp(req);
 
-    // 1. Rate Limiting (5 orders per IP in 60 seconds)
-    const recentOrders = await prisma.order.count({
-      where: {
-        ipAddress: ip,
-        createdAt: { gt: new Date(Date.now() - 60 * 1000) },
-      },
+    // 1. Atomic IP Rate Limiting (blocks concurrent floods and unthrottled spam probing)
+    const burstLimit = await checkAndRecordRateLimit({
+      scope: 'order_attempt_ip',
+      key: ip,
+      limit: 20,
+      windowMs: 60_000,
     });
-
-    if (recentOrders >= 5) {
-      return NextResponse.json({ error: 'Too many requests.' }, { status: 429 });
+    if (!burstLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests.' },
+        { status: 429, headers: { 'Retry-After': String(burstLimit.retryAfterSeconds) } }
+      );
     }
 
     const data = OrderSchema.parse(body);
@@ -196,6 +202,20 @@ export async function POST(req: Request) {
     // Honeypot check for bots
     if (data.website) {
       return NextResponse.json({ id: 'bot-' + Date.now() });
+    }
+
+    const orderRateLimit = await checkAndRecordRateLimit({
+      scope: 'order_create_ip',
+      key: ip,
+      limit: 5,
+      windowMs: 60_000,
+      failClosed: true,
+    });
+    if (!orderRateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests.' },
+        { status: 429, headers: { 'Retry-After': String(orderRateLimit.retryAfterSeconds) } }
+      );
     }
 
     const normalizedPhone = normalizeNepalPhone(data.phone);
@@ -466,7 +486,13 @@ export async function POST(req: Request) {
         couponDiscountAmount = Math.min(eligibleSubtotal, couponDiscountAmount);
 
         if (coupon.perUserLimit !== null && coupon.perUserLimit > 0) {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`coupon_user:${coupon.id}:${normalizedPhone}:${userSession?.userId || ''}`}))`;
+          const couponLockKeys = [
+            `coupon_phone:${coupon.id}:${normalizedPhone}`,
+            ...(userSession?.userId ? [`coupon_user:${coupon.id}:${userSession.userId}`] : []),
+          ].sort();
+          for (const lockKey of couponLockKeys) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+          }
           const priorUses = await tx.order.count({
             where: {
               couponId: coupon.id,
@@ -724,6 +750,7 @@ export async function POST(req: Request) {
 
     try {
       revalidateTag('products');
+      revalidateTag('admin-dashboard');
       revalidatePath('/');
       revalidatePath('/shop');
       revalidatePath('/products/[slug]', 'page');

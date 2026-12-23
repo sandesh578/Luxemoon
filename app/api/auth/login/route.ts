@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { setUserSession } from '@/lib/auth';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
+import { assertSameOrigin } from '@/lib/security';
 
 const LoginSchema = z.object({
   email: z.string().trim().email('Valid email is required'),
@@ -12,12 +13,16 @@ const LoginSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const ip = getClientIp(request);
     const ipLimit = await checkAndRecordRateLimit({
       scope: 'user_login_ip',
       key: ip,
       limit: 15,
       windowMs: 60_000,
+      failClosed: true,
     });
     if (!ipLimit.allowed) {
       return NextResponse.json(
@@ -38,6 +43,7 @@ export async function POST(request: Request) {
       key: email,
       limit: 10,
       windowMs: 60_000,
+      failClosed: true,
     });
     if (!emailLimit.allowed) {
       return NextResponse.json(
@@ -54,13 +60,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
     }
 
-    if (!user.isActive) {
-      return NextResponse.json({ error: 'This account has been deactivated' }, { status: 403 });
-    }
-
+    // Verify password before checking isActive so deactivated accounts cannot be enumerated without credentials
     const isValid = await bcrypt.compare(parsed.data.password, user.password);
     if (!isValid) {
       return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
+    }
+
+    if (!user.isActive) {
+      return NextResponse.json({ error: 'This account has been deactivated' }, { status: 403 });
     }
 
     await setUserSession({ id: user.id, email: user.email, name: user.name });

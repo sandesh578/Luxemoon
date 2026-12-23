@@ -66,23 +66,28 @@ export async function checkAndRecordRateLimit(options: RateLimitOptions): Promis
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${bucketKey}))`;
+      // Single-RTT atomic lock + window aggregate via materialized CTE
+      const statsRows = await tx.$queryRaw<
+        Array<{ cnt: number; oldest: Date | null }>
+      >`
+        WITH lock_guard AS MATERIALIZED (
+          SELECT pg_advisory_xact_lock(hashtext(${bucketKey})) AS acquired
+        )
+        SELECT
+          COUNT(la."id")::int AS cnt,
+          MIN(la."createdAt") AS oldest
+        FROM lock_guard
+        LEFT JOIN "LoginAttempt" la
+          ON la."ip" = ${bucketKey}
+         AND la."createdAt" >= (${windowStart} AT TIME ZONE 'UTC')
+      `;
 
-      const recentCount = await tx.loginAttempt.count({
-        where: {
-          ip: bucketKey,
-          createdAt: { gte: windowStart },
-        },
-      });
+      const recentCount = statsRows[0]?.cnt ?? 0;
+      const oldest = statsRows[0]?.oldest ?? null;
 
       if (recentCount >= options.limit) {
-        const oldest = await tx.loginAttempt.findFirst({
-          where: { ip: bucketKey, createdAt: { gte: windowStart } },
-          orderBy: { createdAt: 'asc' },
-          select: { createdAt: true },
-        });
         const resetMs = oldest
-          ? Math.max(1000, oldest.createdAt.getTime() + options.windowMs - Date.now())
+          ? Math.max(1000, new Date(oldest).getTime() + options.windowMs - Date.now())
           : options.windowMs;
         return {
           allowed: false as const,

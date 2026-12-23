@@ -127,7 +127,6 @@ export default function ManualOrderForm({ products }: { products: ProductMin[] }
       if (res.success) {
         toast.success('Order created successfully');
         router.push('/admin');
-        router.refresh();
       } else {
         toast.error(res.error || 'Failed to create order');
       }

@@ -5,7 +5,7 @@ import { useConfig, useI18n } from './Providers';
 import { usePathname } from 'next/navigation';
 import Image from 'next/image';
 import { optimizeImage } from '@/lib/image';
-import { sanitizeAdminHtml } from '@/lib/sanitize-admin-html';
+import { sanitizeExternalHref } from '@/lib/security';
 
 export const Footer = () => {
   const config = useConfig();
@@ -15,6 +15,10 @@ export const Footer = () => {
   if (pathname.startsWith('/admin')) {
     return null;
   }
+
+  const instagramHref = sanitizeExternalHref(config.instagramUrl);
+  const facebookHref = sanitizeExternalHref(config.facebookUrl);
+  const tiktokHref = sanitizeExternalHref(config.tiktokUrl);
 
   return (
     <footer className="bg-stone-900 text-stone-300 py-16 px-4">
@@ -31,17 +35,21 @@ export const Footer = () => {
           ) : (
             <h3 className="font-serif text-2xl text-white">{config.storeName}</h3>
           )}
-          <div
-            className="prose prose-sm prose-invert max-w-xs text-stone-400 prose-p:my-0 prose-a:text-amber-400"
-            dangerouslySetInnerHTML={{
-              __html: sanitizeAdminHtml(config.footerContent || `<p>${t('footer.defaultCopy')}</p>`),
-            }}
-          />
-          {(config.instagramUrl || config.facebookUrl || config.tiktokUrl) && (
+          {config.footerContent ? (
+            <div
+              className="prose prose-sm prose-invert max-w-xs text-stone-400 prose-p:my-0 prose-a:text-amber-400"
+              dangerouslySetInnerHTML={{
+                __html: config.footerContent,
+              }}
+            />
+          ) : (
+            <p className="text-sm text-stone-400 max-w-xs">{t('footer.defaultCopy')}</p>
+          )}
+          {(instagramHref || facebookHref || tiktokHref) && (
             <div className="flex gap-4 pt-2">
-              {config.instagramUrl && (
+              {instagramHref && (
                 <a
-                  href={config.instagramUrl}
+                  href={instagramHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Instagram"
@@ -50,9 +58,9 @@ export const Footer = () => {
                   <Instagram className="w-5 h-5" />
                 </a>
               )}
-              {config.facebookUrl && (
+              {facebookHref && (
                 <a
-                  href={config.facebookUrl}
+                  href={facebookHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Facebook"
@@ -61,9 +69,9 @@ export const Footer = () => {
                   <Facebook className="w-5 h-5" />
                 </a>
               )}
-              {config.tiktokUrl && (
+              {tiktokHref && (
                 <a
-                  href={config.tiktokUrl}
+                  href={tiktokHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="TikTok"

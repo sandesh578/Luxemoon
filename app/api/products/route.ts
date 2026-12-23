@@ -5,6 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
 import { logger } from '@/lib/logger';
 import { getSession } from '@/lib/auth';
+import { getSiteConfig } from '@/lib/settings-server';
+import { serializeStorefrontProduct, type StorefrontProductRecord } from '@/lib/storefront-products';
 
 export const runtime = 'nodejs';
 
@@ -135,7 +137,7 @@ export async function GET(req: Request) {
     const q = (searchParams.get('q') || '').trim();
     const category = (searchParams.get('category') || '').trim();
     const filter = (searchParams.get('filter') || '').trim();
-    const sort = (searchParams.get('sort') || 'newest').trim();
+    const sort = (searchParams.get('sort') || '').trim();
     const inStock = searchParams.get('inStock') === '1';
     const minPrice = Number(searchParams.get('minPrice'));
     const maxPrice = Number(searchParams.get('maxPrice'));
@@ -198,13 +200,15 @@ export async function GET(req: Request) {
       where.priceInside = { ...(where.priceInside as object), lte: maxPrice };
     }
 
-    let orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ createdAt: 'desc' }];
-    if (sort === 'price_asc') orderBy = [{ priceInside: 'asc' }, { createdAt: 'desc' }];
+    let orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ isFeatured: 'desc' }, { createdAt: 'desc' }];
+    if (sort === 'newest') orderBy = [{ createdAt: 'desc' }];
+    else if (sort === 'price_asc') orderBy = [{ priceInside: 'asc' }, { createdAt: 'desc' }];
     else if (sort === 'price_desc') orderBy = [{ priceInside: 'desc' }, { createdAt: 'desc' }];
-    else if (sort === 'bestselling') orderBy = [{ totalOrdersCount: 'desc' }, { createdAt: 'desc' }];
-    else if (sort === 'featured') orderBy = [{ isFeatured: 'desc' }, { createdAt: 'desc' }];
+    else if (sort === 'bestselling' || (!sort && filter === 'bestsellers')) {
+      orderBy = [{ totalOrdersCount: 'desc' }, { createdAt: 'desc' }];
+    } else if (sort === 'featured') orderBy = [{ isFeatured: 'desc' }, { createdAt: 'desc' }];
 
-    const [totalCount, rows] = await Promise.all([
+    const [totalCount, rows, config] = await Promise.all([
       prisma.product.count({ where }),
       prisma.product.findMany({
         where,
@@ -228,20 +232,34 @@ export async function GET(req: Request) {
           discountFixed: true,
           discountStart: true,
           discountEnd: true,
+          totalOrdersCount: true,
+          createdAt: true,
           ...(idsParam ? { variants: true } : {}),
           category: { select: { id: true, name: true, slug: true } },
         },
       }),
+      includeAll ? Promise.resolve(null) : getSiteConfig(),
     ]);
 
     return NextResponse.json(
       {
-        products: rows.map((p) => ({
-          ...p,
-          priceInside: decimalToNumber(p.priceInside),
-          priceOutside: decimalToNumber(p.priceOutside),
-          originalPrice: decimalToNumberOrNull(p.originalPrice),
-        })),
+        products: rows.map((p) => {
+          if (config) {
+            const serialized = serializeStorefrontProduct(p as unknown as StorefrontProductRecord, config);
+            return {
+              ...serialized,
+              sku: p.sku,
+              category: p.category,
+              ...('variants' in p ? { variants: p.variants } : {}),
+            };
+          }
+          return {
+            ...p,
+            priceInside: decimalToNumber(p.priceInside),
+            priceOutside: decimalToNumber(p.priceOutside),
+            originalPrice: decimalToNumberOrNull(p.originalPrice),
+          };
+        }),
         totalCount,
         page,
         pageSize,

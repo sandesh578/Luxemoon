@@ -3,25 +3,19 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useCart, useLocationContext, useConfig, useI18n } from '@/components/Providers';
-import { readCachedSession, writeCachedSession, type SessionState } from '@/lib/session-client';
+import { getOrFetchSession } from '@/lib/session-client';
 import { useRouter } from 'next/navigation';
 import { Loader2, Truck, AlertCircle, Navigation2, User, Phone, Mail, MapPin, QrCode, Banknote } from 'lucide-react';
 import { getAreasForRegion, isCoreUrbanArea, SHIPPING_REGIONS } from '@/lib/region-data';
 import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
-import { z } from 'zod';
 
-const CheckoutFormSchema = z.object({
-  customerName: z.string().trim().min(1, 'Please enter your full name so we know who to deliver to.'),
-  phone: z.string().trim().refine((val) => isValidNepalMobile(val), {
-    message: 'Please enter a valid 10-digit Nepal mobile number (e.g. 98XXXXXXXX).',
-  }),
-  address: z.string().trim().min(1, 'Kindly provide your delivery address.'),
-  province: z.string().trim().min(1, 'Please select your province.'),
-  district: z.string().trim().min(1, 'Please select your district.'),
-  deliveryZone: z.enum(['inside', 'outside'], { message: 'Please select your delivery location.' }),
-});
-
-type CheckoutField = keyof z.infer<typeof CheckoutFormSchema>;
+type CheckoutField =
+  | 'customerName'
+  | 'phone'
+  | 'address'
+  | 'province'
+  | 'district'
+  | 'deliveryZone';
 
 
 const AddressAutocompleteField = dynamic(() => import('@/components/checkout/AddressAutocompleteField'));
@@ -45,10 +39,10 @@ export default function CheckoutPage() {
     phonePlaceholder: '98XXXXXXXX',
     emailPlaceholder: isNe ? 'तपाईंको इमेल' : 'your@email.com',
     deliveryAddress: isNe ? 'डेलिभरी ठेगाना' : 'Delivery Address',
-    insideValley: isNe ? 'प्रमुख शहर' : 'Major Cities',
-    outsideValley: isNe ? 'अन्य क्षेत्र' : 'Other Regions',
-    insideDesc: isNe ? 'छिटो शहर डेलिभरी' : 'Fast city delivery with priority routing.',
-    outsideDesc: isNe ? 'देशभरि डेलिभरी सेवा' : 'Nationwide delivery with trusted courier partners.',
+    insideValley: isNe ? 'काठमाडौं उपत्यका' : 'Kathmandu Valley',
+    outsideValley: isNe ? 'उपत्यका बाहिर' : 'Outside Kathmandu Valley',
+    insideDesc: isNe ? 'काठमाडौं, ललितपुर र भक्तपुरमा छिटो डेलिभरी।' : 'Kathmandu, Lalitpur & Bhaktapur fast delivery.',
+    outsideDesc: isNe ? 'अन्य ७४ जिल्लामा भरपर्दो कुरियर सेवा।' : 'Other 74 districts via trusted courier partners.',
     province: isNe ? 'प्रदेश / राज्य' : 'Province / State',
     district: isNe ? 'जिल्ला / शहर' : 'District / City',
     selectProvince: isNe ? 'प्रदेश छान्नुहोस्' : 'Select Province',
@@ -113,16 +107,7 @@ export default function CheckoutPage() {
   useEffect(() => {
     (async () => {
       try {
-        let session = readCachedSession();
-        if (!session) {
-          const sessRes = await fetch('/api/auth/session', { cache: 'no-store' });
-          if (sessRes.ok) {
-            const sessData = (await sessRes.json()) as SessionState;
-            const nextSession: SessionState = sessData?.authenticated ? sessData : { authenticated: false };
-            session = nextSession;
-            writeCachedSession(nextSession);
-          }
-        }
+        const session = await getOrFetchSession();
         if (!session?.authenticated) return;
 
         const [addrRes, profileRes] = await Promise.all([
@@ -201,39 +186,43 @@ export default function CheckoutPage() {
   };
 
 
+  const isFieldValid = (field: CheckoutField): boolean => {
+    if (field === 'customerName') return form.customerName.trim().length >= 1;
+    if (field === 'phone') return isValidNepalMobile(form.phone.trim());
+    if (field === 'address') return form.address.trim().length >= 1;
+    if (field === 'province') return form.province.trim().length >= 1;
+    if (field === 'district') return form.district.trim().length >= 1;
+    return deliveryZone === 'inside' || deliveryZone === 'outside';
+  };
+
   const validateField = (field: CheckoutField): boolean => {
-    try {
-      CheckoutFormSchema.pick({ [field]: true } as Record<CheckoutField, true>).parse({
-        [field]: field === 'deliveryZone' ? deliveryZone : form[field as keyof typeof form]
-      });
+    if (isFieldValid(field)) {
       setFieldError(field, undefined);
       return true;
-    } catch (err) {
-      setFieldError(field, fallbackFieldMessage(field));
-      return false;
     }
+    setFieldError(field, fallbackFieldMessage(field));
+    return false;
   };
 
   const validateForm = (): boolean => {
-    const parsed = CheckoutFormSchema.safeParse({
-      customerName: form.customerName,
-      phone: form.phone,
-      address: form.address,
-      province: form.province,
-      district: form.district,
-      deliveryZone,
-    });
-
-    if (parsed.success) {
+    const fields: CheckoutField[] = [
+      'customerName',
+      'phone',
+      'address',
+      'province',
+      'district',
+      'deliveryZone',
+    ];
+    const nextErrors: Partial<Record<CheckoutField, string>> = {};
+    for (const field of fields) {
+      if (!isFieldValid(field)) {
+        nextErrors[field] = fallbackFieldMessage(field);
+      }
+    }
+    if (Object.keys(nextErrors).length === 0) {
       setFieldErrors({});
       setShowValidationSummary(false);
       return true;
-    }
-
-    const nextErrors: Partial<Record<CheckoutField, string>> = {};
-    for (const issue of parsed.error.issues) {
-      const field = issue.path[0] as CheckoutField;
-      if (field && !nextErrors[field]) nextErrors[field] = fallbackFieldMessage(field);
     }
     setFieldErrors(nextErrors);
     setShowValidationSummary(true);

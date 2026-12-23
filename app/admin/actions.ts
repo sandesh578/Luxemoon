@@ -20,6 +20,7 @@ import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
 import { normalizeNepalPhone, isValidNepalMobile } from '@/lib/nepal-validation';
 import { calculateDiscountedPrice } from '@/lib/settings';
 import { sanitizeWhatsAppTemplatesInput } from '@/lib/whatsapp';
+import { sanitizeExternalHref } from '@/lib/security';
 
 const roundTwoDecimals = (value: number) => Math.round(value * 100) / 100;
 
@@ -65,7 +66,8 @@ function normalizeProductPrices<
 
 // --- ORDER ACTIONS ---
 
-export async function updateOrderStatus(
+async function executeOrderStatusUpdate(
+  admin: { email: string },
   orderId: string,
   newStatus: string,
   phone: string,
@@ -73,15 +75,18 @@ export async function updateOrderStatus(
   rejectionReason?: string,
   trackingNumber?: string,
   courierName?: string,
-  refundAmount?: number
+  refundAmount?: number,
+  options?: { skipRevalidate?: boolean }
 ): Promise<{ success: boolean; updatedAt?: string; error?: string }> {
-  const admin = await verifyAdmin();
   if (!VALID_ORDER_STATUSES.has(newStatus)) {
     return { success: false, error: 'Invalid order status' };
   }
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // Acquire row-level lock before reading order.status to serialize concurrent updates/cancellations
+      await tx.$executeRaw`SELECT 1 FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+
       const order = await tx.order.findUnique({
         where: { id: orderId },
         include: {
@@ -271,8 +276,8 @@ export async function updateOrderStatus(
       const isReturnStatus =
         newStatus === 'RETURN_REQUESTED' || newStatus === 'RETURNED' || newStatus === 'REFUNDED';
 
-      const updated = await tx.order.update({
-        where: { id: orderId },
+      const statusGuard = await tx.order.updateMany({
+        where: { id: orderId, status: order.status },
         data: {
           status: newStatus as any,
           rejectionReason: newStatus === 'CANCELLED' ? rejectionReason : undefined,
@@ -287,6 +292,14 @@ export async function updateOrderStatus(
           trackingNumber: trackingNumber !== undefined ? trackingNumber || null : undefined,
           courierName: courierName !== undefined ? courierName || null : undefined,
         },
+      });
+
+      if (statusGuard.count === 0) {
+        return { error: 'Order status changed concurrently. Please refresh and retry.' as const };
+      }
+
+      const updated = await tx.order.findUniqueOrThrow({
+        where: { id: orderId },
         select: {
           id: true,
           status: true,
@@ -344,18 +357,21 @@ export async function updateOrderStatus(
       }).catch((e: unknown) => logger.error('Notification Error', e));
     }
 
-    revalidatePath('/admin');
-    revalidatePath('/admin/orders');
-    if (
-      ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(newStatus) ||
-      ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(result.fromStatus)
-    ) {
-      revalidateTag('products');
-      revalidatePath('/admin/inventory');
-      revalidatePath('/admin/products');
-      revalidatePath('/');
-      revalidatePath('/shop');
-      revalidatePath('/products/[slug]', 'page');
+    if (!options?.skipRevalidate) {
+      revalidateTag('admin-dashboard');
+      revalidatePath('/admin');
+      revalidatePath('/admin/orders');
+      if (
+        ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(newStatus) ||
+        ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(result.fromStatus)
+      ) {
+        revalidateTag('products');
+        revalidatePath('/admin/inventory');
+        revalidatePath('/admin/products');
+        revalidatePath('/');
+        revalidatePath('/shop');
+        revalidatePath('/products/[slug]', 'page');
+      }
     }
     return { success: true, updatedAt: result.updated.updatedAt.toISOString() };
   } catch (error) {
@@ -365,6 +381,30 @@ export async function updateOrderStatus(
     logger.error('Failed to update status', error);
     return { success: false, error: 'Database error' };
   }
+}
+
+export async function updateOrderStatus(
+  orderId: string,
+  newStatus: string,
+  phone: string,
+  lastUpdatedAt?: Date | string,
+  rejectionReason?: string,
+  trackingNumber?: string,
+  courierName?: string,
+  refundAmount?: number
+): Promise<{ success: boolean; updatedAt?: string; error?: string }> {
+  const admin = await verifyAdmin();
+  return executeOrderStatusUpdate(
+    admin,
+    orderId,
+    newStatus,
+    phone,
+    lastUpdatedAt,
+    rejectionReason,
+    trackingNumber,
+    courierName,
+    refundAmount
+  );
 }
 
 export async function saveOrderTracking(
@@ -412,8 +452,9 @@ export async function bulkUpdateOrderStatus(
       return { success: false, error: 'Invalid status' };
     }
 
-    const batchIds = orderIds.slice(0, 100);
+    const batchIds = Array.from(new Set(orderIds)).slice(0, 100);
     let updatedCount = 0;
+
     if (newStatus === 'CANCELLED' || newStatus === 'RETURNED' || newStatus === 'REFUNDED') {
       const reason =
         newStatus === 'CANCELLED'
@@ -422,12 +463,18 @@ export async function bulkUpdateOrderStatus(
             ? 'Bulk admin return'
             : 'Bulk admin refund';
       for (const id of batchIds) {
-        const res = await updateOrderStatus(id, newStatus, '', undefined, reason);
-        if (res.success) updatedCount++;
-      }
-    } else {
-      for (const id of batchIds) {
-        const res = await updateOrderStatus(id, newStatus, '');
+        const res = await executeOrderStatusUpdate(
+          admin,
+          id,
+          newStatus,
+          '',
+          undefined,
+          reason,
+          undefined,
+          undefined,
+          undefined,
+          { skipRevalidate: true }
+        );
         if (res.success) updatedCount++;
       }
       await recordAdminAuditLog({
@@ -436,8 +483,96 @@ export async function bulkUpdateOrderStatus(
         entityType: 'Order',
         details: { orderIds: batchIds, toStatus: newStatus, updatedCount },
       });
+    } else {
+      // Single batched transaction for held-status transitions (avoids N serial transactions & 200+ revalidatePath calls)
+      const transitionedRows = await prisma.$transaction(async (tx) => {
+        const lockedOrders = await tx.$queryRaw<
+          Array<{
+            id: string;
+            status: string;
+            customerName: string;
+            phone: string;
+            email: string | null;
+            isInsideValley: boolean;
+            total: Prisma.Decimal;
+          }>
+        >`
+          SELECT "id", "status", "customerName", "phone", "email", "isInsideValley", "total"
+          FROM "Order"
+          WHERE "id" = ANY(${batchIds}::text[])
+          FOR UPDATE
+        `;
+
+        const eligibleHeld = lockedOrders.filter((o) => {
+          if (o.status === newStatus) return false;
+          if (!ACTIVE_STOCK_STATUSES.has(o.status) || !ACTIVE_STOCK_STATUSES.has(newStatus)) {
+            return false;
+          }
+          const allowed = ALLOWED_ORDER_TRANSITIONS[o.status];
+          return !allowed || allowed.has(newStatus);
+        });
+
+        const needReactivation = lockedOrders.filter(
+          (o) =>
+            RELEASED_STOCK_STATUSES.has(o.status) &&
+            ACTIVE_STOCK_STATUSES.has(newStatus) &&
+            (!ALLOWED_ORDER_TRANSITIONS[o.status] || ALLOWED_ORDER_TRANSITIONS[o.status].has(newStatus))
+        );
+
+        if (eligibleHeld.length > 0) {
+          await tx.order.updateMany({
+            where: {
+              id: { in: eligibleHeld.map((o) => o.id) },
+              status: { in: Array.from(ACTIVE_STOCK_STATUSES) as any },
+            },
+            data: { status: newStatus as any },
+          });
+        }
+
+        return { eligibleHeld, needReactivation };
+      });
+
+      updatedCount += transitionedRows.eligibleHeld.length;
+
+      for (const reactivateRow of transitionedRows.needReactivation) {
+        const res = await executeOrderStatusUpdate(
+          admin,
+          reactivateRow.id,
+          newStatus,
+          '',
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { skipRevalidate: true }
+        );
+        if (res.success) updatedCount++;
+      }
+
+      if (['CONFIRMED', 'SHIPPED', 'DELIVERED', 'RETURN_REQUESTED'].includes(newStatus)) {
+        for (const o of transitionedRows.eligibleHeld) {
+          sendOrderStatusNotification({
+            orderId: o.id,
+            customerName: o.customerName,
+            email: o.email,
+            phone: o.phone,
+            status: newStatus,
+            isInsideValley: o.isInsideValley,
+            total: decimalToNumber(o.total),
+          }).catch((e: unknown) => logger.error('Bulk Notification Error', e));
+        }
+      }
+
+      await recordAdminAuditLog({
+        adminEmail: admin.email,
+        action: 'ORDER_BULK_STATUS_UPDATED',
+        entityType: 'Order',
+        details: { orderIds: batchIds, toStatus: newStatus, updatedCount },
+      });
     }
 
+    revalidateTag('admin-dashboard');
     revalidatePath('/admin');
     revalidatePath('/admin/orders');
     if (['CANCELLED', 'RETURNED', 'REFUNDED'].includes(newStatus)) {
@@ -490,6 +625,7 @@ export async function togglePaymentReceived(
       entityId: orderId,
       details: { paymentVerificationStatus: nextVerificationStatus },
     });
+    revalidateTag('admin-dashboard');
     revalidatePath('/admin');
     return {
       success: true,
@@ -585,7 +721,13 @@ export async function updateSiteConfig(
   const dateFields = ['globalDiscountStart', 'globalDiscountEnd'];
 
   for (const field of stringFields) {
-    if (field in data) updateData[field] = data[field] ?? null;
+    if (field in data) {
+      if (field === 'facebookUrl' || field === 'instagramUrl' || field === 'tiktokUrl') {
+        updateData[field] = data[field] ? sanitizeExternalHref(String(data[field])) : null;
+      } else {
+        updateData[field] = data[field] ?? null;
+      }
+    }
   }
   for (const field of intFields) {
     if (field in data) {
@@ -1710,10 +1852,20 @@ export async function updateHomepageContent(
 ): Promise<{ success: boolean; error?: string }> {
   const admin = await verifyAdmin();
   try {
+    const sanitizedHeroSlides = Array.isArray(data.heroSlides)
+      ? data.heroSlides.map((slide: any) =>
+          slide && typeof slide === 'object'
+            ? {
+                ...slide,
+                link: sanitizeExternalHref(typeof slide.link === 'string' ? slide.link : null) || '/shop',
+              }
+            : slide
+        )
+      : [];
     await prisma.homepageContent.upsert({
       where: { id: 1 },
       update: {
-        heroSlides: data.heroSlides || [],
+        heroSlides: sanitizedHeroSlides,
         banners: data.banners || [],
         promotionalImages: data.promotionalImages || [],
         noticeBarText: data.noticeBarText || null,
@@ -1726,7 +1878,7 @@ export async function updateHomepageContent(
       },
       create: {
         id: 1,
-        heroSlides: data.heroSlides || [],
+        heroSlides: sanitizedHeroSlides,
         banners: data.banners || [],
         promotionalImages: data.promotionalImages || [],
         noticeBarText: data.noticeBarText || null,
@@ -2053,6 +2205,7 @@ export async function createAdminOrder(
       details: { total: finalTotal, paymentMethod, phone: normalizedPhone },
     });
     revalidateTag('products');
+    revalidateTag('admin-dashboard');
     revalidatePath('/admin');
     revalidatePath('/admin/orders');
     revalidatePath('/admin/inventory');
@@ -2063,7 +2216,12 @@ export async function createAdminOrder(
     return { success: true, id: order.id };
   } catch (error: any) {
     logger.error('Admin order creation failed', error);
-    return { success: false, error: error.message || 'Failed to create order' };
+    const msg = error instanceof Error ? error.message : '';
+    const safeMsg =
+      msg.includes('Insufficient stock') || msg.includes('Product not found') || msg.includes('required')
+        ? msg
+        : 'Failed to create order';
+    return { success: false, error: safeMsg };
   }
 }
 
@@ -2294,94 +2452,168 @@ export async function importProductsCsv(
       return { success: false, error: 'No product rows provided' };
     }
     const parsedRows = z.array(ProductCsvRowSchema).max(500).parse(rawRows);
-    const { created, updated } = await prisma.$transaction(async (tx) => {
-      let createdCount = 0;
-      let updatedCount = 0;
+    const normalizedMap = new Map<
+      string,
+      {
+        slug: string;
+        name: string;
+        sku?: string;
+        priceInside: number;
+        priceOutside: number;
+        originalPrice?: number | null;
+        stock: number;
+        expiryDate: Date | null;
+        expiryProvided: boolean;
+        isActive?: boolean;
+        description?: string;
+      }
+    >();
 
-      for (const row of parsedRows) {
-        const slug = row.slug
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9-]+/g, '-')
-          .replace(/^-|-$/g, '');
-        if (!slug) continue;
+    for (const row of parsedRows) {
+      const slug = row.slug
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-|-$/g, '');
+      if (!slug) continue;
 
-        const parsedExpiry =
-          row.expiryDate && !Number.isNaN(Date.parse(row.expiryDate))
-            ? new Date(row.expiryDate)
-            : null;
+      const parsedExpiry =
+        row.expiryDate && !Number.isNaN(Date.parse(row.expiryDate))
+          ? new Date(row.expiryDate)
+          : null;
 
-        const existing = await tx.product.findUnique({
-          where: { slug },
-          select: { id: true, stock: true },
-        });
+      normalizedMap.set(slug, {
+        slug,
+        name: row.name.trim(),
+        sku: row.sku,
+        priceInside: row.priceInside,
+        priceOutside: row.priceOutside,
+        originalPrice: row.originalPrice,
+        stock: row.stock,
+        expiryDate: parsedExpiry,
+        expiryProvided: row.expiryDate !== undefined,
+        isActive: row.isActive,
+        description: row.description,
+      });
+    }
 
-        if (existing) {
-          await tx.product.update({
+    const slugs = Array.from(normalizedMap.keys());
+    const existingList = slugs.length
+      ? await prisma.product.findMany({
+          where: { slug: { in: slugs } },
+          select: { id: true, slug: true, stock: true },
+        })
+      : [];
+    const existingBySlug = new Map(existingList.map((p) => [p.slug, p]));
+
+    const toUpdate: Array<{
+      row: NonNullable<ReturnType<typeof normalizedMap.get>>;
+      existing: { id: string; slug: string; stock: number };
+    }> = [];
+    const toCreate: Array<NonNullable<ReturnType<typeof normalizedMap.get>>> = [];
+
+    for (const item of Array.from(normalizedMap.values())) {
+      const existing = existingBySlug.get(item.slug);
+      if (existing) toUpdate.push({ row: item, existing });
+      else toCreate.push(item);
+    }
+
+    let created = 0;
+    let updated = 0;
+    const invLogs: Array<{
+      productId: string;
+      delta: number;
+      previousStock: number;
+      newStock: number;
+      reason: string;
+      note: string;
+      actorEmail: string;
+    }> = [];
+
+    // 1. Batch-create new products cleanly without per-row interactive queries
+    const CREATE_BATCH = 100;
+    for (let i = 0; i < toCreate.length; i += CREATE_BATCH) {
+      const slice = toCreate.slice(i, i + CREATE_BATCH);
+      await prisma.product.createMany({
+        data: slice.map((row) => ({
+          slug: row.slug,
+          name: row.name,
+          sku: row.sku?.trim() || null,
+          priceInside: row.priceInside,
+          priceOutside: row.priceOutside,
+          originalPrice: row.originalPrice ?? null,
+          stock: row.stock,
+          expiryDate: row.expiryDate,
+          isActive: row.isActive ?? true,
+          description: row.description?.trim() || `${row.name} — Luxe Moon Nepal`,
+          images: ['/products/shampoo.jpg'],
+          features: [],
+          benefits: [],
+        })),
+        skipDuplicates: true,
+      });
+
+      const createdRows = await prisma.product.findMany({
+        where: { slug: { in: slice.map((r) => r.slug) } },
+        select: { id: true, stock: true },
+      });
+      created += createdRows.length;
+      for (const prod of createdRows) {
+        if (prod.stock > 0) {
+          invLogs.push({
+            productId: prod.id,
+            delta: prod.stock,
+            previousStock: 0,
+            newStock: prod.stock,
+            reason: 'CSV_IMPORT',
+            note: 'Initial stock from CSV import',
+            actorEmail: admin.email,
+          });
+        }
+      }
+    }
+
+    // 2. Update existing products in bounded 25-row transactions to stay well below timeout ceilings
+    const UPDATE_CHUNK = 25;
+    for (let i = 0; i < toUpdate.length; i += UPDATE_CHUNK) {
+      const chunk = toUpdate.slice(i, i + UPDATE_CHUNK);
+      await prisma.$transaction(
+        chunk.map(({ row, existing }) =>
+          prisma.product.update({
             where: { id: existing.id },
             data: {
-              name: row.name.trim(),
+              name: row.name,
               ...(row.sku !== undefined ? { sku: row.sku.trim() || null } : {}),
               priceInside: row.priceInside,
               priceOutside: row.priceOutside,
               ...(row.originalPrice !== undefined ? { originalPrice: row.originalPrice } : {}),
               stock: row.stock,
-              ...(row.expiryDate !== undefined ? { expiryDate: parsedExpiry } : {}),
+              ...(row.expiryProvided ? { expiryDate: row.expiryDate } : {}),
               ...(row.isActive !== undefined ? { isActive: row.isActive } : {}),
               ...(row.description ? { description: row.description.trim() } : {}),
             },
+          })
+        )
+      );
+      for (const { row, existing } of chunk) {
+        updated++;
+        if (row.stock !== existing.stock) {
+          invLogs.push({
+            productId: existing.id,
+            delta: row.stock - existing.stock,
+            previousStock: existing.stock,
+            newStock: row.stock,
+            reason: 'CSV_IMPORT',
+            note: 'Stock updated via CSV import',
+            actorEmail: admin.email,
           });
-          if (row.stock !== existing.stock) {
-            await tx.inventoryLog.create({
-              data: {
-                productId: existing.id,
-                delta: row.stock - existing.stock,
-                previousStock: existing.stock,
-                newStock: row.stock,
-                reason: 'CSV_IMPORT',
-                note: 'Stock updated via CSV import',
-                actorEmail: admin.email,
-              },
-            });
-          }
-          updatedCount++;
-        } else {
-          const createdProduct = await tx.product.create({
-            data: {
-              slug,
-              name: row.name.trim(),
-              sku: row.sku?.trim() || null,
-              priceInside: row.priceInside,
-              priceOutside: row.priceOutside,
-              originalPrice: row.originalPrice ?? null,
-              stock: row.stock,
-              expiryDate: parsedExpiry,
-              isActive: row.isActive ?? true,
-              description: row.description?.trim() || `${row.name.trim()} — Luxe Moon Nepal`,
-              images: ['/products/shampoo.jpg'],
-              features: [],
-              benefits: [],
-            },
-          });
-          if (row.stock > 0) {
-            await tx.inventoryLog.create({
-              data: {
-                productId: createdProduct.id,
-                delta: row.stock,
-                previousStock: 0,
-                newStock: row.stock,
-                reason: 'CSV_IMPORT',
-                note: 'Initial stock from CSV import',
-                actorEmail: admin.email,
-              },
-            });
-          }
-          createdCount++;
         }
       }
+    }
 
-      return { created: createdCount, updated: updatedCount };
-    });
+    if (invLogs.length > 0) {
+      await prisma.inventoryLog.createMany({ data: invLogs });
+    }
 
     await recordAdminAuditLog({
       adminEmail: admin.email,
@@ -2399,7 +2631,7 @@ export async function importProductsCsv(
     return { success: true, created, updated };
   } catch (error) {
     logger.error('CSV import failed', error);
-    return { success: false, error: error instanceof Error ? error.message : 'Invalid CSV rows' };
+    return { success: false, error: 'Failed to import CSV products. Check file formatting and uniqueness.' };
   }
 }
 

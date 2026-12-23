@@ -10,6 +10,9 @@ const NEPAL_MOBILE_REGEX = /^(98|97|96)\d{8}$/;
  */
 export function normalizeNepalPhone(raw: string): string {
   const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('9770') && digits.length === 14) {
+    return digits.slice(4);
+  }
   if (digits.startsWith('977') && digits.length === 13) {
     return digits.slice(3);
   }

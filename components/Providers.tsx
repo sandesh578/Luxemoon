@@ -78,11 +78,6 @@ export interface SiteConfig {
   metaTitle?: string | null;
   metaDescription?: string | null;
   footerContent?: string | null;
-  privacyPolicy?: string | null;
-  termsConditions?: string | null;
-  aboutContent?: string | null;
-  emailNotificationsEnabled: boolean;
-  smsNotificationsEnabled: boolean;
   taxRatePercent?: number;
   taxIncludedInPrice?: boolean;
   noticeBarEnabled?: boolean;
@@ -200,22 +195,43 @@ export const Providers = ({
 
     setHydrated(true);
 
-    // Refresh public store settings so CDN-cached SSR/ISR pages always use latest WhatsApp number & delivery rules
-    fetch('/api/settings', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((fresh) => {
-        if (fresh && typeof fresh === 'object' && fresh.storeName) {
-          hasFreshSettingsRef.current = true;
-          setLiveConfig((prev) => ({
-            ...prev,
-            ...fresh,
-            noticeBarText: prev.noticeBarText,
-            noticeBarEnabled: prev.noticeBarEnabled,
-            noticeBarStill: prev.noticeBarStill,
-          }));
-        }
-      })
-      .catch(() => {});
+    // Background settings refresh for CDN-cached HTML without blocking page mount or admin routes
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+      return;
+    }
+    try {
+      const lastSync = Number(sessionStorage.getItem('lm_settings_sync_ts') || '0');
+      if (lastSync > 0 && Date.now() - lastSync < 20_000) {
+        return;
+      }
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
+
+    const syncTimer = window.setTimeout(() => {
+      fetch('/api/settings')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((fresh) => {
+          if (fresh && typeof fresh === 'object' && fresh.storeName) {
+            hasFreshSettingsRef.current = true;
+            try {
+              sessionStorage.setItem('lm_settings_sync_ts', String(Date.now()));
+            } catch {
+              // Ignore storage quota errors
+            }
+            setLiveConfig((prev) => ({
+              ...prev,
+              ...fresh,
+              noticeBarText: prev.noticeBarText,
+              noticeBarEnabled: prev.noticeBarEnabled,
+              noticeBarStill: prev.noticeBarStill,
+            }));
+          }
+        })
+        .catch(() => {});
+    }, 120);
+
+    return () => window.clearTimeout(syncTimer);
   }, []);
 
   useEffect(() => {
@@ -266,15 +282,11 @@ export const Providers = ({
         const guestOnly = wishlistIdsRef.current.filter((id) => !serverIds.includes(id));
 
         if (guestOnly.length > 0) {
-          await Promise.all(
-            guestOnly.map((productId) =>
-              fetch('/api/user/wishlist', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ productId }),
-              }).catch(() => null)
-            )
-          );
+          await fetch('/api/user/wishlist', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productIds: guestOnly }),
+          }).catch(() => null);
         }
 
         if (!cancelled) {

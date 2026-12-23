@@ -1,15 +1,80 @@
 import { prisma } from '@/lib/prisma';
+import { unstable_cache } from 'next/cache';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Star, ChevronRight, ChevronLeft } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
 import { calculateDiscountedPrice } from '@/lib/settings';
-import { getSiteConfig } from '@/lib/settings-server';
+import { optimizeImage } from '@/lib/image';
+import { getPublicLayoutConfig } from '@/lib/settings-server';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
 const PAGE_SIZE = 24;
+
+const getCachedCategoryPageData = (slug: string, page: number) =>
+  unstable_cache(
+    async () => {
+      const [config, categoryData] = await Promise.all([
+        getPublicLayoutConfig(),
+        prisma.category.findFirst({
+          where: { slug, isActive: true, isArchived: false, deletedAt: null },
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            image: true,
+          },
+        }),
+      ]);
+
+      if (!categoryData) return null;
+
+      const productWhere = {
+        categoryId: categoryData.id,
+        isActive: true,
+        isArchived: false,
+        isDraft: false,
+        isDeleted: false,
+      };
+
+      const [totalCount, productsRaw] = await Promise.all([
+        prisma.product.count({ where: productWhere }),
+        prisma.product.findMany({
+          where: productWhere,
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            images: true,
+            priceInside: true,
+            originalPrice: true,
+            isFeatured: true,
+            stock: true,
+            discountPercent: true,
+            discountFixed: true,
+            discountStart: true,
+            discountEnd: true,
+          },
+          orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+          skip: (page - 1) * PAGE_SIZE,
+          take: PAGE_SIZE,
+        }),
+      ]);
+
+      const currencyCode = (config.currencyCode === 'NPR' ? 'NPR' : 'USD') as 'NPR' | 'USD';
+      const products = productsRaw.map((p) => ({
+        ...p,
+        priceInside: calculateDiscountedPrice(Number(p.priceInside), p as any, config as any),
+        originalPrice: p.originalPrice ? Number(p.originalPrice) : null,
+      }));
+
+      return { categoryData, totalCount, currencyCode, products };
+    },
+    ['category-page-v1', slug, String(page)],
+    { tags: ['products', 'categories', 'config'], revalidate: 60 }
+  )();
 
 export default async function CategoryPage({
   params,
@@ -22,62 +87,12 @@ export default async function CategoryPage({
   const sp = await searchParams;
   const page = Math.max(1, Number.parseInt(sp.page || '1', 10) || 1);
 
-  const [config, categoryData] = await Promise.all([
-    getSiteConfig(),
-    prisma.category.findFirst({
-      where: { slug, isActive: true, isArchived: false, deletedAt: null },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        image: true,
-      },
-    }),
-  ]);
+  const data = await getCachedCategoryPageData(slug, page);
+  if (!data) notFound();
 
-  if (!categoryData) notFound();
-
-  const productWhere = {
-    categoryId: categoryData.id,
-    isActive: true,
-    isArchived: false,
-    isDraft: false,
-    isDeleted: false,
-  };
-
-  const [totalCount, productsRaw] = await Promise.all([
-    prisma.product.count({ where: productWhere }),
-    prisma.product.findMany({
-      where: productWhere,
-      select: {
-        id: true,
-        slug: true,
-        name: true,
-        images: true,
-        priceInside: true,
-        originalPrice: true,
-        isFeatured: true,
-        stock: true,
-        discountPercent: true,
-        discountFixed: true,
-        discountStart: true,
-        discountEnd: true,
-      },
-      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-  ]);
-
-  const currencyCode = config.currencyCode === 'NPR' ? 'NPR' : 'USD';
+  const { categoryData, totalCount, currencyCode, products } = data;
   const formatPrice = (amount: number) => formatCurrency(amount, currencyCode);
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
-  const products = productsRaw.map((p) => ({
-    ...p,
-    priceInside: calculateDiscountedPrice(Number(p.priceInside), p as any, config as any),
-    originalPrice: p.originalPrice ? Number(p.originalPrice) : null,
-  }));
 
   return (
     <div className="min-h-screen bg-[#FDFCFB]">
@@ -128,13 +143,14 @@ export default async function CategoryPage({
               <div className="relative aspect-[3/4] overflow-hidden rounded-3xl bg-stone-100 mb-6 shadow-sm group-hover:shadow-2xl transition-all duration-500">
                 {product.images[0] && (
                   <Image
-                    src={product.images[0]}
+                    src={optimizeImage(product.images[0])}
                     fill
-                    className="object-cover transition-transform duration-700 group-hover:scale-105"
+                    quality={75}
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
                     alt={product.name}
                     sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                    priority={index === 0}
-                    loading={index === 0 ? 'eager' : 'lazy'}
+                    priority={index < 4}
+                    loading={index < 4 ? 'eager' : 'lazy'}
                   />
                 )}
 

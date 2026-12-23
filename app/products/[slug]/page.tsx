@@ -8,7 +8,7 @@ import ProductPageClient from './ProductPageClient';
 import { sanitizeAdminHtml } from '@/lib/sanitize-admin-html';
 import { logger } from '@/lib/logger';
 import { formatCurrency } from '@/lib/currency';
-import { getSiteConfig } from '@/lib/settings-server';
+import { getPublicLayoutConfig } from '@/lib/settings-server';
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -18,6 +18,8 @@ export async function generateStaticParams() {
     const products = await prisma.product.findMany({
       where: { isActive: true, isArchived: false, isDraft: false, isDeleted: false },
       select: { slug: true },
+      orderBy: [{ isBestSeller: 'desc' }, { totalOrdersCount: 'desc' }, { createdAt: 'desc' }],
+      take: 40,
     });
 
     return products.map((product) => ({ slug: product.slug }));
@@ -42,6 +44,7 @@ const getProduct = (slug: string) => unstable_cache(
         reviews: {
           where: { approved: true, isHidden: false },
           orderBy: { createdAt: 'desc' as const },
+          take: 50,
           select: {
             id: true,
             userName: true,
@@ -58,6 +61,7 @@ const getProduct = (slug: string) => unstable_cache(
         },
         transformations: {
           orderBy: { createdAt: 'desc' as const },
+          take: 20,
         }
       },
     });
@@ -182,11 +186,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const startedAt = Date.now();
   const { slug } = await params;
   
-  // Serialize queries to avoid Prisma connection pool exhaustion during build
-  const product = await getProduct(slug);
+  const [product, config] = await Promise.all([
+    getProduct(slug),
+    getPublicLayoutConfig(),
+  ]);
   if (!product || product.isDeleted) notFound();
-
-  const config = await getSiteConfig();
   
   const currencyCode = config.currencyCode === 'NPR' ? 'NPR' : 'USD';
   const formatPrice = (amount: number) => formatCurrency(amount, currencyCode);

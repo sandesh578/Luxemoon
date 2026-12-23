@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useSearchParams } from 'next/navigation';
 import { Package, Search, Truck, CheckCircle2, Clock, XCircle, Loader2 } from 'lucide-react';
 import { useConfig } from '@/components/Providers';
 import { formatCurrency } from '@/lib/currency';
@@ -35,13 +36,22 @@ interface TrackedOrder {
 
 const STEPS = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'] as const;
 
-export default function TrackOrderPage() {
+function TrackOrderContent() {
   const config = useConfig();
-  const [orderId, setOrderId] = useState('');
+  const searchParams = useSearchParams();
+  const initialRef = searchParams.get('orderId') || '';
+  const [orderId, setOrderId] = useState(initialRef);
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [order, setOrder] = useState<TrackedOrder | null>(null);
+
+  useEffect(() => {
+    const paramOrderId = searchParams.get('orderId');
+    if (paramOrderId) {
+      setOrderId(paramOrderId);
+    }
+  }, [searchParams]);
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -265,5 +275,19 @@ export default function TrackOrderPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function TrackOrderPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#fbfaf8] pt-36 pb-20 px-4 flex items-center justify-center">
+          <Loader2 className="w-6 h-6 animate-spin text-stone-400" />
+        </div>
+      }
+    >
+      <TrackOrderContent />
+    </Suspense>
   );
 }

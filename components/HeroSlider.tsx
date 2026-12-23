@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { sanitizeExternalHref } from '@/lib/security';
 import Image from 'next/image';
 import { ChevronRight, ChevronLeft } from 'lucide-react';
 
@@ -109,10 +110,9 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                                         alt={slide.title || 'Luxe Moon Hero'}
                                         fill
                                         quality={isFirst ? 85 : 75}
-                                        priority={isFirst}
+                                        priority={false}
                                         loading={isFirst ? 'eager' : 'lazy'}
                                         sizes="100vw"
-                                        fetchPriority={isFirst ? 'high' : 'auto'}
                                         decoding={isFirst ? 'sync' : 'async'}
                                     />
                                     <Image
@@ -168,7 +168,7 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                                     </p>
                                     <div className="pt-1 sm:pt-2 md:pt-4 flex justify-center w-full">
                                         <Link
-                                            href={slide.link || '/shop'}
+                                            href={sanitizeExternalHref(slide.link) || '/shop'}
                                             tabIndex={isActive ? 0 : -1}
                                             className="inline-flex items-center justify-center gap-2 group/btn px-5 py-2 sm:px-7 sm:py-2.5 md:px-10 md:py-3.5 bg-white text-stone-900 font-bold rounded-full hover:bg-stone-100 hover:scale-105 transition-all shadow-xl text-[11px] sm:text-xs md:text-sm lg:text-base active:scale-95 border border-white/80"
                                         >
@@ -185,18 +185,23 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
 
             {slideCount > 1 && (
                 <>
-                    <div className="absolute bottom-2.5 sm:bottom-4 md:bottom-8 left-1/2 -translate-x-1/2 flex gap-1.5 sm:gap-2.5 z-20">
+                    <div className="absolute bottom-1 sm:bottom-3 md:bottom-6 left-1/2 -translate-x-1/2 flex gap-1.5 sm:gap-2.5 z-20">
                         {slides.map((_, i) => (
                             <button
                                 key={i}
+                                type="button"
                                 onClick={() => goToSlide(i)}
                                 aria-label={`Go to slide ${i + 1}`}
-                                className={`transition-all duration-500 rounded-full h-1 sm:h-1.5 ${
-                                    i === current
-                                        ? 'w-6 sm:w-10 bg-white'
-                                        : 'w-3 sm:w-4 bg-white/40 hover:bg-white/60'
-                                }`}
-                            />
+                                className="py-3 px-0.5 flex items-center"
+                            >
+                                <span
+                                    className={`block transition-all duration-500 rounded-full h-1 sm:h-1.5 ${
+                                        i === current
+                                            ? 'w-6 sm:w-10 bg-white'
+                                            : 'w-3 sm:w-4 bg-white/40 hover:bg-white/60'
+                                    }`}
+                                />
+                            </button>
                         ))}
                     </div>
 

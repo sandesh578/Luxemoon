@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { ArrowRight, Loader2, Mail, CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -37,12 +36,7 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: 'easeOut' }}
-      className="min-h-screen bg-[#FDFCFB] flex items-center justify-center p-4"
-    >
+    <div className="min-h-screen bg-[#FDFCFB] flex items-center justify-center p-4 animate-in fade-in duration-300">
       <div className="max-w-md w-full">
         <div className="bg-white rounded-[40px] shadow-[0_20px_50px_rgba(92,58,33,0.08)] p-8 md:p-12 border border-stone-100 relative overflow-hidden">
           {/* Subtle Background Accent */}
@@ -114,7 +108,7 @@ export default function ForgotPasswordPage() {
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 

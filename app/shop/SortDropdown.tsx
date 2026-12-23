@@ -1,11 +1,10 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { useI18n } from '@/components/Providers';
 
 export function SortDropdown() {
-    const router = useRouter();
     const searchParams = useSearchParams();
     const { t } = useI18n();
     const currentSort = searchParams.get('sort') || '';
@@ -19,7 +18,7 @@ export function SortDropdown() {
             params.delete('sort');
         }
         const qs = params.toString();
-        router.push(qs ? `/shop?${qs}` : '/shop');
+        window.history.pushState(null, '', qs ? `/shop?${qs}` : '/shop');
     };
 
     return (

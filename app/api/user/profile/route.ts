@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getUserSession, setUserSession } from '@/lib/auth';
 import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
+import { assertSameOrigin } from '@/lib/security';
 
 const UpdateProfileSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100).optional(),
@@ -28,6 +29,9 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 

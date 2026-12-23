@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { verifyAdmin } from '@/lib/auth';
 import { getCloudinary } from '@/lib/cloudinary';
 import { logger } from '@/lib/logger';
+import { assertSameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,9 @@ const DeleteUploadSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     await verifyAdmin();
 
     const body = await req.json().catch(() => ({}));

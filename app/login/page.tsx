@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -107,12 +106,7 @@ export default function LoginPage() {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.35, ease: 'easeOut' }}
-      className="min-h-screen bg-[#f7efe8] overflow-x-hidden overflow-y-auto"
-    >
+    <div className="min-h-screen bg-[#f7efe8] overflow-x-hidden overflow-y-auto animate-in fade-in duration-300">
       <div className="relative min-h-screen">
         <div className="absolute -top-24 -right-20 w-72 h-72 rounded-full bg-amber-200/40 blur-3xl pointer-events-none" />
         <div className="absolute top-40 -left-24 w-64 h-64 rounded-full bg-stone-300/40 blur-3xl pointer-events-none" />
@@ -152,28 +146,16 @@ export default function LoginPage() {
                   </p>
                 </div>
 
-                <AnimatePresence mode="wait">
-                  {error && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-                    >
-                      {error}
-                    </motion.div>
-                  )}
-                  {success && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
-                    >
-                      {success}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {error && (
+                  <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 animate-in fade-in duration-200">
+                    {error}
+                  </div>
+                )}
+                {success && (
+                  <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 animate-in fade-in duration-200">
+                    {success}
+                  </div>
+                )}
 
                 {!isResetMode ? (
                   <form onSubmit={handleLogin} className="space-y-4">
@@ -306,7 +288,7 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 

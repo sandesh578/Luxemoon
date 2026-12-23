@@ -29,13 +29,17 @@ export async function GET() {
     ]);
 
     const encoder = new TextEncoder();
+    let cancelled = false;
     const stream = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+      },
       async start(controller) {
         try {
           controller.enqueue(encoder.encode(`${header}\n`));
           let cursorId: string | undefined;
 
-          while (true) {
+          while (!cancelled) {
             const batch = await prisma.product.findMany({
               where: { isDeleted: false },
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -76,13 +80,14 @@ export async function GET() {
                 p.description.replace(/\r?\n/g, ' ').slice(0, 400),
               ])
             );
+            if (cancelled) return;
             controller.enqueue(encoder.encode(`${lines.join('\n')}\n`));
 
             cursorId = batch[batch.length - 1].id;
             if (batch.length < BATCH_SIZE) break;
           }
 
-          controller.close();
+          if (!cancelled) controller.close();
         } catch (err) {
           controller.error(err);
         }

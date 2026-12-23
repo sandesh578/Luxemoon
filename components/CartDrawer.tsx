@@ -4,9 +4,14 @@ import { useCart, useLocationContext, useConfig, useI18n } from './Providers';
 import { X, ShoppingBag, Minus, Plus, MessageCircle, MapPin, Clock3 } from 'lucide-react';
 import Link from 'next/link';
 import { OptimizedImage } from './OptimizedImage';
+import dynamic from 'next/dynamic';
 import { formatCurrency } from '@/lib/currency';
 import { calculateDiscountedPrice } from '@/lib/settings';
-import { WhatsAppQuickOrderModal } from './WhatsAppQuickOrderModal';
+
+const WhatsAppQuickOrderModal = dynamic(
+  () => import('./WhatsAppQuickOrderModal').then((mod) => mod.WhatsAppQuickOrderModal),
+  { ssr: false }
+);
 
 export const CartDrawer = () => {
   const { items, removeFromCart, updateQuantity, cartTotal, isCartOpen, setIsCartOpen } = useCart();
@@ -249,24 +254,26 @@ export const CartDrawer = () => {
         </div>
       )}
 
-      <WhatsAppQuickOrderModal
-        isOpen={waModalOpen}
-        onClose={() => setWaModalOpen(false)}
-        clearCartOnSuccess
-        items={items.map((item) => ({
-          id: item.id,
-          name: item.name,
-          priceInside: item.priceInside,
-          priceOutside: item.priceOutside,
-          quantity: item.quantity,
-          image: item.images?.[0],
-          variantLabel: item.variantLabel || null,
-          discountPercent: item.discountPercent,
-          discountFixed: item.discountFixed,
-          discountStart: item.discountStart ? String(item.discountStart) : null,
-          discountEnd: item.discountEnd ? String(item.discountEnd) : null,
-        }))}
-      />
+      {waModalOpen && (
+        <WhatsAppQuickOrderModal
+          isOpen={waModalOpen}
+          onClose={() => setWaModalOpen(false)}
+          clearCartOnSuccess
+          items={items.map((item) => ({
+            id: item.id,
+            name: item.name,
+            priceInside: item.priceInside,
+            priceOutside: item.priceOutside,
+            quantity: item.quantity,
+            image: item.images?.[0],
+            variantLabel: item.variantLabel || null,
+            discountPercent: item.discountPercent,
+            discountFixed: item.discountFixed,
+            discountStart: item.discountStart ? String(item.discountStart) : null,
+            discountEnd: item.discountEnd ? String(item.discountEnd) : null,
+          }))}
+        />
+      )}
     </>
   );
 };

@@ -31,6 +31,9 @@ interface MultiProps {
   placeholder?: string;
 }
 
+const pickerResponseCache = new Map<string, { expiresAt: number; data: PickerProductOption[] }>();
+const pickerInflightCache = new Map<string, Promise<PickerProductOption[]>>();
+
 export function ProductSearchPicker(props: SingleProps | MultiProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PickerProductOption[]>([]);
@@ -39,31 +42,55 @@ export function ProductSearchPicker(props: SingleProps | MultiProps) {
 
   useEffect(() => {
     const controller = new AbortController();
+    const trimmedQuery = query.trim();
+    const params = new URLSearchParams({
+      paginated: '1',
+      includeAll: '1',
+      pageSize: '12',
+      ...(trimmedQuery ? { q: trimmedQuery } : {}),
+    });
+    const cacheKey = params.toString();
+
+    const cached = pickerResponseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      setResults(
+        props.excludeId
+          ? cached.data.filter((p) => p.id !== props.excludeId)
+          : cached.data
+      );
+      return;
+    }
+
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const params = new URLSearchParams({
-          paginated: '1',
-          includeAll: '1',
-          pageSize: '12',
-          ...(query.trim() ? { q: query.trim() } : {}),
-        });
-        const res = await fetch(`/api/products?${params.toString()}`, {
-          signal: controller.signal,
-        });
-        if (res.ok) {
-          const json = await res.json();
-          const list = Array.isArray(json.products) ? json.products : [];
-          setResults(
-            props.excludeId
-              ? list.filter((p: PickerProductOption) => p.id !== props.excludeId)
-              : list
-          );
+        let reqPromise = pickerInflightCache.get(cacheKey);
+        if (!reqPromise) {
+          reqPromise = fetch(`/api/products?${cacheKey}`)
+            .then(async (res) => {
+              if (!res.ok) return [] as PickerProductOption[];
+              const json = await res.json();
+              const list = Array.isArray(json.products) ? (json.products as PickerProductOption[]) : [];
+              pickerResponseCache.set(cacheKey, { expiresAt: Date.now() + 10_000, data: list });
+              return list;
+            })
+            .finally(() => {
+              pickerInflightCache.delete(cacheKey);
+            });
+          pickerInflightCache.set(cacheKey, reqPromise);
         }
+
+        const list = await reqPromise;
+        if (controller.signal.aborted) return;
+        setResults(
+          props.excludeId
+            ? list.filter((p) => p.id !== props.excludeId)
+            : list
+        );
       } catch {
         // Ignore aborted requests
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 250);
 

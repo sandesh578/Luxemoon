@@ -1,6 +1,8 @@
+import { cache } from "react";
 import { prisma } from "./prisma";
 import { unstable_cache, revalidateTag } from "next/cache";
 import { SiteConfig } from "@prisma/client";
+import { sanitizeAdminHtml } from "./sanitize-admin-html";
 
 const DEFAULT_SITE_CONFIG: SiteConfig = {
   id: 1,
@@ -99,6 +101,11 @@ const SITE_CONFIG_CREATE_DATA = {
 };
 
 async function getOrCreateSiteConfig() {
+  const existing = await prisma.siteConfig.findUnique({
+    where: { id: DEFAULT_SITE_CONFIG.id },
+  });
+  if (existing) return existing;
+
   try {
     return await prisma.siteConfig.upsert({
       where: { id: DEFAULT_SITE_CONFIG.id },
@@ -106,8 +113,6 @@ async function getOrCreateSiteConfig() {
       create: SITE_CONFIG_CREATE_DATA,
     });
   } catch (error) {
-    // If multiple requests try to upsert at once, one might fail with P2002.
-    // In that case, we just try to find the record that was just created.
     const config = await prisma.siteConfig.findUnique({
       where: { id: DEFAULT_SITE_CONFIG.id },
     });
@@ -140,14 +145,125 @@ const _getCachedSiteConfig = unstable_cache(
   { revalidate: 300, tags: ["config"] }
 );
 
-export async function getSiteConfig(): Promise<SiteConfig> {
+export const getSiteConfig = cache(async (): Promise<SiteConfig> => {
   const config = await _getCachedSiteConfig();
   return {
     ...config,
     globalDiscountStart: toDateOrNull(config.globalDiscountStart),
     globalDiscountEnd: toDateOrNull(config.globalDiscountEnd),
   };
+});
+
+async function _getPublicLayoutConfigReadOnly() {
+  try {
+    const config = await prisma.siteConfig.findUnique({
+      where: { id: DEFAULT_SITE_CONFIG.id },
+      select: {
+        id: true,
+        storeName: true,
+        bannerText: true,
+        logoUrl: true,
+        faviconUrl: true,
+        languageToggleEnabled: true,
+        showStockOnProduct: true,
+        currencyCode: true,
+        nprConversionRate: true,
+        deliveryChargeInside: true,
+        deliveryChargeOutside: true,
+        freeDeliveryThreshold: true,
+        codFee: true,
+        expressDeliveryEnabled: true,
+        estimatedDeliveryInside: true,
+        estimatedDeliveryOutside: true,
+        globalDiscountPercent: true,
+        globalDiscountStart: true,
+        globalDiscountEnd: true,
+        allowStacking: true,
+        festiveSaleEnabled: true,
+        contactPhone: true,
+        contactEmail: true,
+        contactAddress: true,
+        whatsappNumber: true,
+        whatsappOrderEnabled: true,
+        whatsappTemplates: true,
+        facebookUrl: true,
+        instagramUrl: true,
+        tiktokUrl: true,
+        qrPaymentEnabled: true,
+        qrPaymentImageUrl: true,
+        qrPaymentInstructions: true,
+        metaTitle: true,
+        metaDescription: true,
+        footerContent: true,
+        taxRatePercent: true,
+        taxIncludedInPrice: true,
+      },
+    });
+    const source = config ?? DEFAULT_SITE_CONFIG;
+    return {
+      ...source,
+      footerContent: source.footerContent ? sanitizeAdminHtml(source.footerContent) : null,
+    };
+  } catch {
+    return {
+      id: DEFAULT_SITE_CONFIG.id,
+      storeName: DEFAULT_SITE_CONFIG.storeName,
+      bannerText: DEFAULT_SITE_CONFIG.bannerText,
+      logoUrl: DEFAULT_SITE_CONFIG.logoUrl,
+      faviconUrl: DEFAULT_SITE_CONFIG.faviconUrl,
+      languageToggleEnabled: DEFAULT_SITE_CONFIG.languageToggleEnabled,
+      showStockOnProduct: DEFAULT_SITE_CONFIG.showStockOnProduct,
+      currencyCode: DEFAULT_SITE_CONFIG.currencyCode,
+      nprConversionRate: DEFAULT_SITE_CONFIG.nprConversionRate,
+      deliveryChargeInside: DEFAULT_SITE_CONFIG.deliveryChargeInside,
+      deliveryChargeOutside: DEFAULT_SITE_CONFIG.deliveryChargeOutside,
+      freeDeliveryThreshold: DEFAULT_SITE_CONFIG.freeDeliveryThreshold,
+      codFee: DEFAULT_SITE_CONFIG.codFee,
+      expressDeliveryEnabled: DEFAULT_SITE_CONFIG.expressDeliveryEnabled,
+      estimatedDeliveryInside: DEFAULT_SITE_CONFIG.estimatedDeliveryInside,
+      estimatedDeliveryOutside: DEFAULT_SITE_CONFIG.estimatedDeliveryOutside,
+      globalDiscountPercent: DEFAULT_SITE_CONFIG.globalDiscountPercent,
+      globalDiscountStart: DEFAULT_SITE_CONFIG.globalDiscountStart,
+      globalDiscountEnd: DEFAULT_SITE_CONFIG.globalDiscountEnd,
+      allowStacking: DEFAULT_SITE_CONFIG.allowStacking,
+      festiveSaleEnabled: DEFAULT_SITE_CONFIG.festiveSaleEnabled,
+      contactPhone: DEFAULT_SITE_CONFIG.contactPhone,
+      contactEmail: DEFAULT_SITE_CONFIG.contactEmail,
+      contactAddress: DEFAULT_SITE_CONFIG.contactAddress,
+      whatsappNumber: DEFAULT_SITE_CONFIG.whatsappNumber,
+      whatsappOrderEnabled: DEFAULT_SITE_CONFIG.whatsappOrderEnabled,
+      whatsappTemplates: DEFAULT_SITE_CONFIG.whatsappTemplates,
+      facebookUrl: DEFAULT_SITE_CONFIG.facebookUrl,
+      instagramUrl: DEFAULT_SITE_CONFIG.instagramUrl,
+      tiktokUrl: DEFAULT_SITE_CONFIG.tiktokUrl,
+      qrPaymentEnabled: DEFAULT_SITE_CONFIG.qrPaymentEnabled,
+      qrPaymentImageUrl: DEFAULT_SITE_CONFIG.qrPaymentImageUrl,
+      qrPaymentInstructions: DEFAULT_SITE_CONFIG.qrPaymentInstructions,
+      metaTitle: DEFAULT_SITE_CONFIG.metaTitle,
+      metaDescription: DEFAULT_SITE_CONFIG.metaDescription,
+      footerContent: DEFAULT_SITE_CONFIG.footerContent
+        ? sanitizeAdminHtml(DEFAULT_SITE_CONFIG.footerContent)
+        : null,
+      taxRatePercent: DEFAULT_SITE_CONFIG.taxRatePercent,
+      taxIncludedInPrice: DEFAULT_SITE_CONFIG.taxIncludedInPrice,
+    };
+  }
 }
+
+const _getCachedPublicLayoutConfig = unstable_cache(
+  async () => _getPublicLayoutConfigReadOnly(),
+  ["public-layout-config-v1"],
+  { revalidate: 300, tags: ["config"] }
+);
+
+export const getPublicLayoutConfig = cache(async () => {
+  const config = await _getCachedPublicLayoutConfig();
+  return {
+    ...config,
+    globalDiscountStart: toDateOrNull(config.globalDiscountStart),
+    globalDiscountEnd: toDateOrNull(config.globalDiscountEnd),
+  };
+});
 
 export async function getSiteConfigForAdmin() {
   return getOrCreateSiteConfig();
@@ -174,12 +290,14 @@ async function _getHomepageNotice() {
   }
 }
 
-/** Cached notice bar fetch used by layout. */
-export const getHomepageNotice = unstable_cache(
+/** Cached notice bar fetch used by layout (request-deduplicated). */
+const _getCachedHomepageNotice = unstable_cache(
   async () => _getHomepageNotice(),
   ["homepage-notice"],
   { revalidate: 300, tags: ["homepage"] }
 );
+
+export const getHomepageNotice = cache(async () => _getCachedHomepageNotice());
 
 /** Invalidate config and homepage cache (call after admin updates). */
 export function invalidateSiteConfig() {

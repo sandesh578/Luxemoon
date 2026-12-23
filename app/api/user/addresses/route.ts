@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { getUserSession } from '@/lib/auth';
 import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
 import { isValidRegionArea } from '@/lib/region-data';
+import { assertSameOrigin } from '@/lib/security';
 
 const AddressBodySchema = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -38,6 +39,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -105,6 +109,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -192,6 +199,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 

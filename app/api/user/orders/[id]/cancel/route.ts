@@ -3,6 +3,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getUserSession } from '@/lib/auth';
+import { assertSameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 
@@ -11,6 +12,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -143,6 +147,7 @@ export async function POST(
 
     try {
       revalidateTag('products');
+      revalidateTag('admin-dashboard');
       revalidatePath('/');
       revalidatePath('/shop');
       revalidatePath('/products/[slug]', 'page');

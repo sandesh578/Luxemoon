@@ -11,7 +11,9 @@ const getCachedSitemapData = unstable_cache(
     const [products, categories] = await Promise.all([
       prisma.product.findMany({
         where: { isActive: true, isArchived: false, isDraft: false, isDeleted: false },
-        select: { slug: true, updatedAt: true }
+        select: { slug: true, updatedAt: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 5000,
       }),
       prisma.category.findMany({
         where: { isActive: true, isArchived: false, deletedAt: null },

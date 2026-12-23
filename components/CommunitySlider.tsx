@@ -114,7 +114,7 @@ function CommunityVideoCard({
       {/* Product Details */}
       <div className={`
         mt-12 flex items-center justify-between gap-5 px-3 transition-all duration-700
-        ${isActive || isHovered ? 'opacity-100 translate-y-2' : 'opacity-60 md:opacity-0 translate-y-0'}
+        ${isActive || isHovered ? 'opacity-100 translate-y-2' : 'opacity-90 translate-y-0'}
       `}>
         <div className="flex items-center gap-4 min-w-0 flex-1">
           <div className="relative w-14 h-14 shrink-0 rounded-2xl overflow-hidden bg-white border border-stone-100 shadow-md">
@@ -142,7 +142,7 @@ function CommunityVideoCard({
             showIcon={false}
             className={`
               px-6 py-3 rounded-full bg-stone-900 text-white text-[11px] font-bold tracking-[0.15em] hover:bg-amber-700 transition-all shadow-xl shadow-stone-900/10 active:scale-95
-              ${isActive || isHovered ? 'opacity-100 scale-100' : 'opacity-0 scale-90'}
+              ${isActive || isHovered ? 'opacity-100 scale-100' : 'opacity-95 scale-100'}
             `}
           />
         )}

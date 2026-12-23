@@ -69,3 +69,35 @@ export function emitSessionChanged(session: SessionState) {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent(SESSION_CHANGED_EVENT, { detail: session }));
 }
+
+let inFlightSessionPromise: Promise<SessionState> | null = null;
+
+/**
+ * Return cached session if fresh, or share a single in-flight `/api/auth/session` request
+ * across concurrently mounted components (Navbar, Checkout, ProductReviewsSection).
+ */
+export async function getOrFetchSession(): Promise<SessionState> {
+  const cached = readCachedSession();
+  if (cached) return cached;
+
+  if (inFlightSessionPromise) {
+    return inFlightSessionPromise;
+  }
+
+  inFlightSessionPromise = (async () => {
+    try {
+      const response = await fetch('/api/auth/session', { cache: 'no-store' });
+      const data = (await response.json()) as SessionState;
+      const nextSession: SessionState = data?.authenticated ? data : { authenticated: false };
+      writeCachedSession(nextSession);
+      return nextSession;
+    } catch {
+      clearCachedSession();
+      return { authenticated: false };
+    } finally {
+      inFlightSessionPromise = null;
+    }
+  })();
+
+  return inFlightSessionPromise;
+}

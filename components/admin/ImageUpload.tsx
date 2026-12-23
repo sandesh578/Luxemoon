@@ -138,8 +138,9 @@ export function ImageUpload({ images, onChange, maxImages = 5, folder = 'luxemoo
                             <Image src={url} alt={`Upload ${i + 1}`} fill sizes="(max-width: 768px) 50vw, 25vw" className="object-cover" />
                             <button
                                 type="button"
+                                aria-label={`Remove image ${i + 1}`}
                                 onClick={() => removeImage(i)}
-                                className="absolute top-1.5 right-1.5 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow"
+                                className="absolute top-1.5 right-1.5 p-1 bg-red-500 text-white rounded-full opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus:opacity-100 transition-opacity shadow"
                             >
                                 <X className="w-3.5 h-3.5" />
                             </button>

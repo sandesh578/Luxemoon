@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getUserSession, verifyAdmin } from '@/lib/auth';
 import { getCloudinary, getCloudinaryConfig } from '@/lib/cloudinary';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
+import { assertSameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,6 +15,9 @@ const UploadSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const ip = getClientIp(req);
     const body = await req.json().catch(() => ({}));
     const data = UploadSchema.parse(body);

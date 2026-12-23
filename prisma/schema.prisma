@@ -142,15 +142,15 @@ model Product {
   @@index([isDeleted])
   @@index([isActive])
   @@index([isArchived])
-  @@index([isActive, isArchived, isDraft, createdAt])
-  @@index([isActive, isArchived, isDraft, isFeatured, createdAt])
-  @@index([isActive, isArchived, isDraft, totalOrdersCount, createdAt])
-  @@index([categoryId, isActive, isArchived, isDraft, stock])
+  @@index([isActive, isArchived, isDraft, isDeleted, createdAt])
+  @@index([isActive, isArchived, isDraft, isDeleted, isFeatured, createdAt])
+  @@index([isActive, isArchived, isDraft, isDeleted, isBestSeller, totalOrdersCount, createdAt])
+  @@index([categoryId, isActive, isArchived, isDraft, isDeleted, stock])
   @@index([stock])
   @@index([expiryDate])
   @@index([updatedAt])
   @@index([name])
-  @@index([isDeleted, createdAt])
+  @@index([isDeleted, createdAt, id])
   @@index([priceInside])
 }
 
@@ -175,6 +175,7 @@ model User {
   @@index([phone])
   @@index([name])
   @@index([createdAt])
+  @@index([createdAt, id])
 }
 
 model WishlistItem {
@@ -282,6 +283,10 @@ model Order {
   @@index([paymentVerificationStatus, createdAt])
   @@index([isInsideValley, createdAt])
   @@index([userId, createdAt])
+  @@index([createdAt, id])
+  @@index([total, id])
+  @@index([couponId, phone])
+  @@index([couponId, userId])
   @@index([total, createdAt])
 }
 
@@ -319,6 +324,7 @@ model InventoryLog {
   @@index([orderId])
   @@index([reason, createdAt])
   @@index([createdAt])
+  @@index([createdAt, id])
 }
 
 model StockAlert {
@@ -549,6 +555,7 @@ model LoginAttempt {
   createdAt DateTime @default(now())
 
   @@index([ip, createdAt])
+  @@index([ip, success, createdAt])
 }
 
 model ContactMessage {
@@ -563,6 +570,7 @@ model ContactMessage {
   createdAt   DateTime @default(now())
 
   @@index([createdAt])
+  @@index([ipAddress, createdAt])
   @@index([isResolved])
   @@index([isResolved, subject, createdAt])
 }
@@ -581,4 +589,5 @@ model AdminAuditLog {
   @@index([entityType, entityId])
   @@index([action, createdAt])
   @@index([adminEmail, createdAt])
+  @@index([createdAt, id])
 }

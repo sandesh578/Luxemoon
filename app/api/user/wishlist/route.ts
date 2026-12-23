@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getUserSession } from '@/lib/auth';
 import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
+import { assertSameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -64,18 +65,25 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
-    const productId = typeof body?.productId === 'string' ? body.productId.trim() : '';
-    if (!productId) {
+    const rawIds = Array.isArray(body?.productIds)
+      ? body.productIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0).map((id: string) => id.trim()).slice(0, 50)
+      : typeof body?.productId === 'string' && body.productId.trim()
+        ? [body.productId.trim()]
+        : [];
+    if (rawIds.length === 0) {
       return NextResponse.json({ error: 'productId is required' }, { status: 400 });
     }
 
-    const exists = await prisma.product.findFirst({
+    const validProducts = await prisma.product.findMany({
       where: {
-        id: productId,
+        id: { in: rawIds },
         isActive: true,
         isArchived: false,
         isDraft: false,
@@ -83,21 +91,32 @@ export async function POST(req: Request) {
       },
       select: { id: true },
     });
-    if (!exists) {
+    if (validProducts.length === 0) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    }
+
+    if (Array.isArray(body?.productIds)) {
+      await prisma.wishlistItem.createMany({
+        data: validProducts.map((p) => ({
+          userId: session.userId,
+          productId: p.id,
+        })),
+        skipDuplicates: true,
+      });
+      return NextResponse.json({ success: true, addedCount: validProducts.length }, { status: 201 });
     }
 
     const item = await prisma.wishlistItem.upsert({
       where: {
         userId_productId: {
           userId: session.userId,
-          productId,
+          productId: validProducts[0].id,
         },
       },
       update: {},
       create: {
         userId: session.userId,
-        productId,
+        productId: validProducts[0].id,
       },
     });
 
@@ -109,6 +128,9 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const session = await getUserSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 

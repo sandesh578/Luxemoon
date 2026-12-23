@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { verifyAdmin } from '@/lib/auth';
 import { recordAdminAuditLog } from '@/lib/audit';
 import { getClientIp } from '@/lib/rate-limit';
+import { assertSameOrigin } from '@/lib/security';
 
 export const revalidate = 300;
 
@@ -60,6 +61,9 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const session = await verifyAdmin();
 
     const body = await req.json().catch(() => ({}));

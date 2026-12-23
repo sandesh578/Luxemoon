@@ -13,6 +13,7 @@ import { ProfileDropdown } from './ProfileDropdown';
 import {
   clearCachedSession,
   emitSessionChanged,
+  getOrFetchSession,
   readCachedSession,
   SESSION_CHANGED_EVENT,
   type SessionState,
@@ -60,24 +61,15 @@ export const Navbar = () => {
       return cachedSession;
     }
 
-    try {
-      const response = await fetch('/api/auth/session', { cache: 'no-store' });
-      const data = (await response.json()) as SessionState;
-      const nextSession = data?.authenticated ? data : { authenticated: false };
-      setSession(nextSession);
-      writeCachedSession(nextSession);
-      return nextSession;
-    } catch {
-      const nextSession = { authenticated: false };
-      setSession(nextSession);
-      clearCachedSession();
-      return nextSession;
-    }
+    const nextSession = await getOrFetchSession();
+    setSession(nextSession);
+    return nextSession;
   }, []);
 
   useEffect(() => {
+    if (pathname.startsWith('/admin')) return;
     fetchSession();
-  }, [fetchSession]);
+  }, [fetchSession, pathname]);
 
   useEffect(() => {
     setMobileOpen(false);

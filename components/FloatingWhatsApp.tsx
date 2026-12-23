@@ -3,13 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import { MessageCircle, X, Sparkles, Truck, ShoppingBag } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useConfig, useI18n } from './Providers';
+import { useCart, useConfig, useI18n } from './Providers';
 import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
 
 export function FloatingWhatsApp() {
   const pathname = usePathname();
   const rawConfig = useConfig();
   const config = rawConfig as import('./Providers').SiteConfig;
+  const { items } = useCart();
   const { t, locale } = useI18n();
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -57,7 +58,7 @@ export function FloatingWhatsApp() {
 
   return (
     <div
-      className={`fixed bottom-24 md:bottom-6 right-4 md:right-6 z-30 flex-col items-end gap-3 ${
+      className={`fixed ${items.length > 0 ? 'bottom-24' : 'bottom-5'} md:bottom-6 right-4 md:right-6 z-30 flex-col items-end gap-3 ${
         productSlugMatch ? 'hidden md:flex' : 'flex'
       }`}
     >

@@ -154,7 +154,7 @@ export default function HomepageManager() {
                         </div>
                         <input
                             type="checkbox"
-                            className="hidden"
+                            className="sr-only"
                             checked={noticeBar.enabled}
                             onChange={e => setNoticeBar({ ...noticeBar, enabled: e.target.checked })}
                         />
@@ -167,7 +167,7 @@ export default function HomepageManager() {
                         </div>
                         <input
                             type="checkbox"
-                            className="hidden"
+                            className="sr-only"
                             checked={noticeBar.still}
                             onChange={e => setNoticeBar({ ...noticeBar, still: e.target.checked })}
                         />
@@ -178,7 +178,7 @@ export default function HomepageManager() {
                 <div className="space-y-2">
                     <label className="block text-xs font-bold text-stone-400 uppercase tracking-widest ml-1">Notice Content</label>
                     <input
-                        placeholder="e.g. Free Delivery on orders above $50!"
+                        placeholder="e.g. Free Delivery across Nepal on orders above NPR 5,000!"
                         className="w-full p-3.5 border border-stone-100 rounded-2xl bg-stone-50/50 focus:bg-white focus:ring-2 focus:ring-amber-200/50 transition-all font-medium text-stone-900"
                         value={noticeBar.text}
                         onChange={e => setNoticeBar({ ...noticeBar, text: e.target.value })}

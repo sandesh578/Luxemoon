@@ -35,17 +35,22 @@ const DIRECTION_TRANSFORM: Record<string, string> = {
 /** One shared IntersectionObserver hook — fires once, then disconnects. */
 function useIntersectionOnce(threshold = 0.1) {
   const ref = useRef<HTMLDivElement>(null);
-  const [inView, setInView] = useState(false);
+  const [inView, setInView] = useState(true);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
 
-    // Graceful degradation: show immediately if IO is not supported
-    if (typeof IntersectionObserver === 'undefined') {
-      setInView(true);
-      return;
-    }
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    const rect = el.getBoundingClientRect();
+    // Only animate elements strictly below the initial viewport so above-fold SSR/LCP never hides
+    if (rect.top <= window.innerHeight * 0.95) return;
+
+    setInView(false);
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -99,7 +104,6 @@ export function AnimateIn({
         transition: inView
           ? `opacity ${duration}s ${EASE} ${delay}s, transform ${duration}s ${EASE} ${delay}s`
           : undefined,
-        willChange: 'opacity, transform',
       }}
     >
       {children}
@@ -118,7 +122,7 @@ interface StaggerCtx {
 }
 
 const StaggerContext = createContext<StaggerCtx>({
-  visible: false,
+  visible: true,
   delayChildren: 0,
   staggerChildren: 0.1,
 });
@@ -181,7 +185,6 @@ export function StaggerItem({
         transition: visible
           ? `opacity 0.5s ${EASE} ${delay}s, transform 0.5s ${EASE} ${delay}s`
           : undefined,
-        willChange: 'opacity, transform',
       }}
     >
       {children}

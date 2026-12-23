@@ -149,7 +149,7 @@ export default function AddressAutocompleteField({
       setAddressHintError('');
 
       try {
-        const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&addressdetails=1&limit=5`, {
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&countrycodes=np&format=json&addressdetails=1&limit=5`, {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error('Address lookup failed');

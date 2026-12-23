@@ -6,8 +6,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Grid, Star, Search, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SortDropdown } from './SortDropdown';
-import { useI18n, useLocationContext, useWishlist } from '@/components/Providers';
+import { useConfig, useI18n, useLocationContext, useWishlist } from '@/components/Providers';
 import { formatCurrency } from '@/lib/currency';
+import { optimizeImage } from '@/lib/image';
 import type { StorefrontProduct } from '@/lib/storefront-products';
 
 interface Category {
@@ -17,37 +18,103 @@ interface Category {
 }
 
 interface ShopClientProps {
-  products: StorefrontProduct[];
+  initialProducts: StorefrontProduct[];
   categories: Category[];
   currencyCode: 'USD' | 'NPR';
-  page: number;
   pageSize: number;
-  totalCount: number;
-  totalPages: number;
+  initialTotalCount: number;
+  initialTotalPages: number;
 }
 
 export function ShopClient({
-  products,
+  initialProducts,
   categories,
   currencyCode,
-  page,
-  totalCount,
-  totalPages,
+  pageSize,
+  initialTotalCount,
+  initialTotalPages,
 }: ShopClientProps) {
   const { t } = useI18n();
+  const config = useConfig();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isInsideValley } = useLocationContext();
   const { isWishlisted, toggleWishlist } = useWishlist();
 
-  const urlQuery = searchParams.get('q') || '';
-  const filter = searchParams.get('filter') || '';
+  const searchKey = searchParams.toString();
+  const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
+  const urlQuery = (searchParams.get('q') || '').trim();
+  const filter = (searchParams.get('filter') || '').trim();
+  const sort = (searchParams.get('sort') || '').trim();
   const inStockOnly = searchParams.get('inStock') === '1';
+  const urlMinPrice = (searchParams.get('minPrice') || '').trim();
+  const urlMaxPrice = (searchParams.get('maxPrice') || '').trim();
+
+  const hasActiveFilters = Boolean(
+    page > 1 || urlQuery || filter || sort || inStockOnly || urlMinPrice || urlMaxPrice
+  );
+
+  const [products, setProducts] = useState<StorefrontProduct[]>(initialProducts);
+  const [totalCount, setTotalCount] = useState(initialTotalCount);
+  const [totalPages, setTotalPages] = useState(initialTotalPages);
+  const [isFiltering, setIsFiltering] = useState(false);
+
   const [searchInput, setSearchInput] = useState(urlQuery);
+  const [minPriceInput, setMinPriceInput] = useState(urlMinPrice);
+  const [maxPriceInput, setMaxPriceInput] = useState(urlMaxPrice);
 
   useEffect(() => {
     setSearchInput(urlQuery);
-  }, [urlQuery]);
+    setMinPriceInput(urlMinPrice);
+    setMaxPriceInput(urlMaxPrice);
+  }, [urlQuery, urlMinPrice, urlMaxPrice]);
+
+  useEffect(() => {
+    if (!hasActiveFilters) {
+      setProducts(initialProducts);
+      setTotalCount(initialTotalCount);
+      setTotalPages(initialTotalPages);
+      setIsFiltering(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsFiltering(true);
+
+    const apiParams = new URLSearchParams(searchKey);
+    apiParams.set('paginated', '1');
+    apiParams.set('pageSize', String(pageSize));
+
+    fetch(`/api/products?${apiParams.toString()}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => {
+        if (Array.isArray(data?.products)) {
+          setProducts(data.products);
+          setTotalCount(typeof data.totalCount === 'number' ? data.totalCount : data.products.length);
+          setTotalPages(typeof data.totalPages === 'number' ? data.totalPages : 1);
+        }
+      })
+      .catch((err) => {
+        if ((err as { name?: string })?.name !== 'AbortError') {
+          router.refresh();
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsFiltering(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [
+    hasActiveFilters,
+    initialProducts,
+    initialTotalCount,
+    initialTotalPages,
+    pageSize,
+    router,
+    searchKey,
+  ]);
 
   const formatPrice = (amount: number) => formatCurrency(amount, currencyCode);
 
@@ -58,7 +125,8 @@ export function ShopClient({
       else params.set(key, val);
     }
     const qs = params.toString();
-    router.push(qs ? `/shop?${qs}` : '/shop');
+    const target = qs ? `/shop?${qs}` : '/shop';
+    window.history.pushState(null, '', target);
   };
 
   let pageTitle = t('shopPage.title');
@@ -84,8 +152,12 @@ export function ShopClient({
         </div>
       </section>
 
-      {/* Category Quick Links (sticky below 80px header) */}
-      <div className="bg-white border-b border-stone-100 sticky top-20 z-20 overflow-x-auto no-scrollbar">
+      {/* Category Quick Links (clears navbar + optional notice bar cleanly) */}
+      <div
+        className={`bg-white border-b border-stone-100 sticky z-20 overflow-x-auto no-scrollbar ${
+          config.noticeBarEnabled ? 'top-[116px]' : 'top-20'
+        }`}
+      >
         <div className="max-w-7xl mx-auto px-4 flex gap-8 py-4">
           <Link
             href="/shop"
@@ -136,6 +208,46 @@ export function ShopClient({
               />
             </form>
 
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                pushShopParams({
+                  minPrice: minPriceInput.trim() || null,
+                  maxPrice: maxPriceInput.trim() || null,
+                  page: null,
+                });
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="number"
+                min="0"
+                inputMode="numeric"
+                aria-label="Minimum price"
+                value={minPriceInput}
+                onChange={(e) => setMinPriceInput(e.target.value)}
+                placeholder="Min"
+                className="w-20 px-2.5 py-2 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
+              />
+              <span className="text-xs text-stone-400">–</span>
+              <input
+                type="number"
+                min="0"
+                inputMode="numeric"
+                aria-label="Maximum price"
+                value={maxPriceInput}
+                onChange={(e) => setMaxPriceInput(e.target.value)}
+                placeholder="Max"
+                className="w-20 px-2.5 py-2 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
+              />
+              <button
+                type="submit"
+                className="px-3 py-2 rounded-xl text-xs font-bold border border-stone-200 bg-white text-stone-700 hover:border-amber-400 transition-colors"
+              >
+                Go
+              </button>
+            </form>
+
             <button
               type="button"
               onClick={() =>
@@ -154,45 +266,50 @@ export function ShopClient({
           </div>
         </div>
 
-        {products.length === 0 ? (
+        {products.length === 0 && !isFiltering ? (
           <div className="py-24 text-center space-y-4">
             <p className="font-serif text-2xl text-stone-500">No products match your search.</p>
             <button
               type="button"
-              onClick={() => router.push('/shop')}
+              onClick={() => window.history.pushState(null, '', '/shop')}
               className="px-6 py-2.5 bg-stone-900 text-white text-xs font-bold uppercase tracking-wider rounded-xl"
             >
               Reset Filters
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12">
+          <div
+            className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12 transition-opacity duration-200 ${
+              isFiltering ? 'opacity-60 pointer-events-none' : 'opacity-100'
+            }`}
+          >
             {products.map((product, index) => {
               const displayPrice = isInsideValley ? product.priceInside : product.priceOutside;
               const saved = isWishlisted(product.id);
+              const imgSrc = optimizeImage(product.images[0]);
               return (
                 <div key={product.id} className="group relative">
                   <button
                     type="button"
                     aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
                     onClick={() => void toggleWishlist(product.id)}
-                    className={`absolute top-4 right-4 z-10 w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-md transition shadow-md ${
+                    className={`absolute top-4 right-4 z-10 w-9 h-9 rounded-full flex items-center justify-center transition-colors shadow-md ${
                       saved
                         ? 'bg-rose-600 text-white'
-                        : 'bg-white/90 text-stone-700 hover:text-rose-600'
+                        : 'bg-white/95 text-stone-700 hover:text-rose-600'
                     }`}
                   >
                     <Heart className={`w-4 h-4 ${saved ? 'fill-current' : ''}`} />
                   </button>
 
-                  <Link href={`/products/${product.slug}`} className="cursor-pointer block">
-                    <div className="relative aspect-[3/4] overflow-hidden rounded-3xl bg-stone-100 mb-4 shadow-sm group-hover:shadow-2xl transition-all duration-500">
-                      {product.images[0] && (
+                  <Link href={`/products/${product.slug}`} prefetch={index < 8} className="cursor-pointer block">
+                    <div className="relative aspect-[3/4] overflow-hidden rounded-3xl bg-stone-100 mb-4 shadow-sm group-hover:shadow-2xl transition-shadow duration-300">
+                      {imgSrc && (
                         <Image
-                          src={product.images[0]}
+                          src={imgSrc}
                           fill
-                          quality={85}
-                          className="object-cover transition-transform duration-700 group-hover:scale-105"
+                          quality={75}
+                          className="object-cover transition-transform duration-500 group-hover:scale-105"
                           alt={product.name}
                           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                           priority={index < 4}

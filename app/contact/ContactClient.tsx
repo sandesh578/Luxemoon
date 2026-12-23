@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import { Phone, Mail, MapPin, MessageCircle, Send, CheckCircle2, AlertCircle } from 'lucide-react';
-import { z } from 'zod';
 import { toast } from 'sonner';
 import { useConfig, useI18n } from '@/components/Providers';
 import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
@@ -14,15 +13,37 @@ interface ContactConfig {
     whatsappNumber?: string | null;
 }
 
-const formSchema = z.object({
-    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
-    email: z.string().trim().email('Invalid email address').optional().or(z.literal('')),
-    phone: z.string().trim().regex(/^(?:\+?\d{1,4}[- \s]?)?(\d{7,15})$/, 'Must be a valid phone number'),
-    subject: z.enum(['Order Issue', 'Product Query', 'Collaboration', 'Other']),
-    message: z.string().trim().min(10, 'Message must be at least 10 characters').max(2000, 'Message is too long')
-});
+type ContactSubject = 'Order Issue' | 'Product Query' | 'Collaboration' | 'Other';
 
-type FormData = z.infer<typeof formSchema>;
+interface FormData {
+    name: string;
+    email: string;
+    phone: string;
+    subject: ContactSubject;
+    message: string;
+}
+
+const VALID_SUBJECTS = new Set<ContactSubject>(['Order Issue', 'Product Query', 'Collaboration', 'Other']);
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^(?:\+?\d{1,4}[- \s]?)?(\d{7,15})$/;
+
+function validateContactField(field: keyof FormData, value: string): string | undefined {
+    const trimmed = value.trim();
+    if (field === 'name') {
+        if (trimmed.length < 2) return 'Name must be at least 2 characters';
+        if (trimmed.length > 100) return 'Name is too long';
+    } else if (field === 'email') {
+        if (trimmed.length > 0 && !EMAIL_RE.test(trimmed)) return 'Invalid email address';
+    } else if (field === 'phone') {
+        if (!PHONE_RE.test(trimmed)) return 'Must be a valid phone number';
+    } else if (field === 'subject') {
+        if (!VALID_SUBJECTS.has(trimmed as ContactSubject)) return 'Please select a valid subject';
+    } else if (field === 'message') {
+        if (trimmed.length < 10) return 'Message must be at least 10 characters';
+        if (trimmed.length > 2000) return 'Message is too long';
+    }
+    return undefined;
+}
 
 export default function ContactClient({ config }: { config: ContactConfig }) {
     const { t } = useI18n();
@@ -55,19 +76,8 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
     );
 
     const validateField = (field: keyof FormData, value: string) => {
-        try {
-            if (field === 'subject') {
-                // Enum naturally validates on submit
-                return;
-            }
-            const schemaField = formSchema.shape[field];
-            schemaField.parse(value);
-            setErrors(prev => ({ ...prev, [field]: undefined }));
-        } catch (error) {
-            if (error instanceof z.ZodError) {
-                setErrors(prev => ({ ...prev, [field]: error.errors[0].message }));
-            }
-        }
+        const msg = validateContactField(field, value);
+        setErrors(prev => ({ ...prev, [field]: msg }));
     };
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -85,7 +95,24 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
         try {
             setIsSubmitting(true);
             setErrors({});
-            const validatedData = formSchema.parse(formData);
+            const nextErrors: Partial<Record<keyof FormData, string>> = {};
+            (Object.keys(formData) as Array<keyof FormData>).forEach((field) => {
+                const msg = validateContactField(field, formData[field] || '');
+                if (msg) nextErrors[field] = msg;
+            });
+            if (Object.keys(nextErrors).length > 0) {
+                setErrors(nextErrors);
+                toast.error(t('contact.toastFixErrors'));
+                return;
+            }
+
+            const validatedData: FormData = {
+                name: formData.name.trim(),
+                email: formData.email.trim(),
+                phone: formData.phone.trim(),
+                subject: formData.subject,
+                message: formData.message.trim(),
+            };
 
             const res = await fetch('/api/contact', {
                 method: 'POST',
@@ -103,14 +130,7 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
             toast.success(t('contact.toastSent'));
 
         } catch (error) {
-            if (error instanceof z.ZodError) {
-                const newErrors: any = {};
-                error.errors.forEach(err => {
-                    if (err.path[0]) newErrors[err.path[0]] = err.message;
-                });
-                setErrors(newErrors);
-                toast.error(t('contact.toastFixErrors'));
-            } else if (error instanceof Error) {
+            if (error instanceof Error) {
                 toast.error(error.message);
             } else {
                 toast.error(t('contact.toastSomethingWrong'));

@@ -47,7 +47,7 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     staticGenerationMaxConcurrency: 1,
-    optimizePackageImports: ['lucide-react', 'framer-motion'],
+    optimizePackageImports: ['lucide-react'],
     serverActions: {
       bodySizeLimit: '2mb',
     },
@@ -57,6 +57,8 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 86400,
     dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
@@ -79,6 +81,26 @@ const nextConfig: NextConfig = {
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'X-XSS-Protection', value: '1; mode=block' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        {
+          key: 'Strict-Transport-Security',
+          value: 'max-age=31536000; includeSubDomains',
+        },
+        {
+          key: 'Content-Security-Policy',
+          value: [
+            "default-src 'self'",
+            "base-uri 'self'",
+            "frame-ancestors 'none'",
+            "object-src 'none'",
+            "form-action 'self'",
+            `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV !== 'production' ? " 'unsafe-eval'" : ''}`,
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+            "font-src 'self' data: https://fonts.gstatic.com",
+            "img-src 'self' data: blob: https://res.cloudinary.com https://images.unsplash.com https://placehold.co",
+            "media-src 'self' blob: https://res.cloudinary.com",
+            "connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://nominatim.openstreetmap.org https://wa.me",
+          ].join('; '),
+        },
         {
           key: 'Permissions-Policy',
           value: 'camera=(), microphone=(), geolocation=()',
@@ -133,6 +155,10 @@ const nextConfig: NextConfig = {
     },
     {
       source: '/checkout/:path*',
+      headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
+    },
+    {
+      source: '/order-confirmation/:path*',
       headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
     },
     // ─── Sitemap & robots: publicly cacheable, refresh hourly ─────────────────

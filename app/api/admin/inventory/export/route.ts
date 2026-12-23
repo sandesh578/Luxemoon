@@ -30,7 +30,11 @@ export async function GET(req: Request) {
     };
 
     const encoder = new TextEncoder();
+    let cancelled = false;
     const stream = new ReadableStream({
+      cancel() {
+        cancelled = true;
+      },
       async start(controller) {
         try {
           controller.enqueue(
@@ -42,7 +46,7 @@ export async function GET(req: Request) {
           );
 
           let cursorId: string | undefined;
-          while (true) {
+          while (!cancelled) {
             const batch = await prisma.inventoryLog.findMany({
               where,
               orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
@@ -73,11 +77,12 @@ export async function GET(req: Request) {
               )
               .join('\n');
 
+            if (cancelled) return;
             controller.enqueue(encoder.encode(`${chunk}\n`));
             cursorId = batch[batch.length - 1].id;
             if (batch.length < BATCH_SIZE) break;
           }
-          controller.close();
+          if (!cancelled) controller.close();
         } catch (err) {
           controller.error(err);
         }

@@ -559,9 +559,9 @@ export default function ProductPageClient({ product }: { product: ProductData })
                             )}
                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
                                 <div className="flex items-center justify-center border border-stone-200 rounded-xl bg-white">
-                                    <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} className="p-3 hover:bg-stone-50"><Minus className="w-4 h-4" /></button>
+                                    <button type="button" aria-label="Decrease quantity" onClick={() => setQuantity(Math.max(1, quantity - 1))} className="p-3 hover:bg-stone-50"><Minus className="w-4 h-4" /></button>
                                     <span className="px-4 font-bold text-lg">{Math.min(effectiveStock, quantity)}</span>
-                                    <button type="button" onClick={() => setQuantity(Math.min(effectiveStock, quantity + 1))} className="p-3 hover:bg-stone-50"><Plus className="w-4 h-4" /></button>
+                                    <button type="button" aria-label="Increase quantity" onClick={() => setQuantity(Math.min(effectiveStock, quantity + 1))} className="p-3 hover:bg-stone-50"><Plus className="w-4 h-4" /></button>
                                 </div>
                                 <button
                                     onClick={handleAddToCart}
@@ -867,9 +867,9 @@ export default function ProductPageClient({ product }: { product: ProductData })
                             <p className="font-bold text-stone-900">{formatPrice(price)}</p>
                         </div>
                         <div className="flex items-center border border-stone-200 rounded-xl bg-white">
-                            <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} className="p-2 hover:bg-stone-50"><Minus className="w-4 h-4" /></button>
+                            <button type="button" aria-label="Decrease quantity" onClick={() => setQuantity(Math.max(1, quantity - 1))} className="p-2 hover:bg-stone-50"><Minus className="w-4 h-4" /></button>
                             <span className="px-3 font-bold">{Math.min(effectiveStock, quantity)}</span>
-                            <button type="button" onClick={() => setQuantity(Math.min(effectiveStock, quantity + 1))} className="p-2 hover:bg-stone-50"><Plus className="w-4 h-4" /></button>
+                            <button type="button" aria-label="Increase quantity" onClick={() => setQuantity(Math.min(effectiveStock, quantity + 1))} className="p-2 hover:bg-stone-50"><Plus className="w-4 h-4" /></button>
                         </div>
                         <button
                             type="button"

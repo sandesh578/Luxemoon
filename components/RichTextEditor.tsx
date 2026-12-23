@@ -70,6 +70,8 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
             <div className="bg-stone-50 border-b border-stone-200 p-2 flex flex-wrap gap-1">
                 <button
                     type="button"
+                    aria-label="Bold"
+                    title="Bold"
                     onClick={() => editor.chain().focus().toggleBold().run()}
                     className={`p-1.5 rounded hover:bg-stone-200 transition-colors ${editor.isActive('bold') ? 'bg-stone-200' : ''}`}
                 >
@@ -77,6 +79,8 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
                 </button>
                 <button
                     type="button"
+                    aria-label="Italic"
+                    title="Italic"
                     onClick={() => editor.chain().focus().toggleItalic().run()}
                     className={`p-1.5 rounded hover:bg-stone-200 transition-colors ${editor.isActive('italic') ? 'bg-stone-200' : ''}`}
                 >
@@ -85,6 +89,8 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
                 <div className="w-px h-6 bg-stone-300 mx-1 self-center" />
                 <button
                     type="button"
+                    aria-label="Heading 2"
+                    title="Heading 2"
                     onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
                     className={`p-1.5 rounded hover:bg-stone-200 transition-colors ${editor.isActive('heading', { level: 2 }) ? 'bg-stone-200' : ''}`}
                 >
@@ -92,6 +98,8 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
                 </button>
                 <button
                     type="button"
+                    aria-label="Heading 3"
+                    title="Heading 3"
                     onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
                     className={`p-1.5 rounded hover:bg-stone-200 transition-colors ${editor.isActive('heading', { level: 3 }) ? 'bg-stone-200' : ''}`}
                 >
@@ -100,6 +108,8 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
                 <div className="w-px h-6 bg-stone-300 mx-1 self-center" />
                 <button
                     type="button"
+                    aria-label="Bullet list"
+                    title="Bullet list"
                     onClick={() => editor.chain().focus().toggleBulletList().run()}
                     className={`p-1.5 rounded hover:bg-stone-200 transition-colors ${editor.isActive('bulletList') ? 'bg-stone-200' : ''}`}
                 >
@@ -107,6 +117,8 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
                 </button>
                 <button
                     type="button"
+                    aria-label="Numbered list"
+                    title="Numbered list"
                     onClick={() => editor.chain().focus().toggleOrderedList().run()}
                     className={`p-1.5 rounded hover:bg-stone-200 transition-colors ${editor.isActive('orderedList') ? 'bg-stone-200' : ''}`}
                 >
@@ -115,6 +127,8 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
                 <div className="w-px h-6 bg-stone-300 mx-1 self-center" />
                 <button
                     type="button"
+                    aria-label="Add link"
+                    title="Add link"
                     onClick={setLink}
                     className={`p-1.5 rounded hover:bg-stone-200 transition-colors ${editor.isActive('link') ? 'bg-stone-200' : ''}`}
                 >

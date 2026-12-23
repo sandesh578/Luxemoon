@@ -197,15 +197,7 @@ const getCachedHomepageData = unstable_cache(
 function HomeContentSkeleton() {
   return (
     <div className="animate-pulse" aria-hidden="true">
-      {/* Trust bar placeholder */}
-      <div className="bg-stone-900 overflow-hidden py-3.5 md:py-4 border-y border-stone-800">
-        <div className="max-w-7xl mx-auto px-4 flex flex-wrap justify-center md:justify-between items-center gap-6 md:gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-3 bg-stone-700 rounded-full w-28" />
-          ))}
-        </div>
-      </div>
-      {/* Best sellers grid placeholder */}
+      {/* Best sellers grid placeholder (matches HomeContent order) */}
       <div className="py-16 md:py-20 lg:py-24 px-4 bg-[#FDFCFB]">
         <div className="max-w-7xl mx-auto space-y-10 md:space-y-14">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
@@ -223,6 +215,14 @@ function HomeContentSkeleton() {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+      {/* Trust bar placeholder */}
+      <div className="bg-stone-900 overflow-hidden py-3.5 md:py-4 border-y border-stone-800">
+        <div className="max-w-7xl mx-auto px-4 flex flex-wrap justify-center md:justify-between items-center gap-6 md:gap-4">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="h-3 bg-stone-700 rounded-full w-28" />
+          ))}
         </div>
       </div>
     </div>

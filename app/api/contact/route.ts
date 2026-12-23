@@ -3,7 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import { getSiteConfig } from '@/lib/settings-server';
 import { logger } from '@/lib/logger';
-import { getClientIp } from '@/lib/rate-limit';
+import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
+import { assertSameOrigin, maskEmail, maskPhone } from '@/lib/security';
 
 export const runtime = 'nodejs';
 
@@ -21,22 +22,25 @@ const ContactSchema = z.object({
 
 export async function POST(req: Request) {
     try {
+        const originErr = assertSameOrigin(req);
+        if (originErr) return originErr;
+
         const body = await req.json();
         const ip = getClientIp(req);
 
-        // 1. Rate Limiting: Limit 5 submissions per IP per hour
-        const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-        const recentSubmissions = await prisma.contactMessage.count({
-            where: {
-                ipAddress: ip,
-                createdAt: { gt: oneHourAgo }
-            }
+        // 1. Atomic Sliding-Window Rate Limiting: Limit 5 submissions per IP per hour
+        const limit = await checkAndRecordRateLimit({
+            scope: 'contact_submit',
+            key: ip,
+            limit: 5,
+            windowMs: 60 * 60 * 1000,
+            failClosed: true,
         });
 
-        if (recentSubmissions >= 5) {
+        if (!limit.allowed) {
             return NextResponse.json(
                 { error: 'You have reached the maximum number of submissions per hour. Please try again later.' },
-                { status: 429 }
+                { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
             );
         }
 
@@ -63,11 +67,11 @@ export async function POST(req: Request) {
 
             // If user provided email, send confirmation to user
             if (data.email) {
-                logger.info('Sending confirmation email to customer', { email: data.email });
+                logger.info('Sending confirmation email to customer', { email: maskEmail(data.email) });
             }
         } else if (!data.email && config.smsNotificationsEnabled) {
             // Optional SMS confirmation
-            logger.info('Sending SMS confirmation to customer', { phone: data.phone });
+            logger.info('Sending SMS confirmation to customer', { phone: maskPhone(data.phone) });
         }
 
         return NextResponse.json({ success: true, messageId: newMessage.id });

@@ -438,7 +438,7 @@ export default function AdminCouponsClient({
               {editingId ? 'Edit Coupon' : 'Create Coupon'}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-6 text-sm">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-stone-500 mb-1">
                     Code * (e.g. SUMMER20)
@@ -462,7 +462,7 @@ export default function AdminCouponsClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-stone-500 mb-1">
                     Discount Type *
@@ -481,7 +481,8 @@ export default function AdminCouponsClient({
                   <input
                     type="number"
                     required
-                    min="1"
+                    min="0.01"
+                    step="0.01"
                     value={form.discountValue}
                     onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })}
                     className="w-full p-2.5 border rounded-xl"
@@ -489,7 +490,7 @@ export default function AdminCouponsClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-stone-500 mb-1">
                     Starts At (Optional)
@@ -514,7 +515,7 @@ export default function AdminCouponsClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-stone-500 mb-1">
                     Min Order Amount ({config.currencyCode})
@@ -542,7 +543,7 @@ export default function AdminCouponsClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-stone-500 mb-1">
                     Total Usage Limit

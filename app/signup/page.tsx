@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail, Phone, User } from 'lucide-react';
 import { useState } from 'react';
 import { emitSessionChanged, writeCachedSession } from '@/lib/session-client';
@@ -69,12 +68,7 @@ export default function SignupPage() {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.35, ease: 'easeOut' }}
-      className="min-h-screen bg-[#f7efe8] overflow-x-hidden overflow-y-auto"
-    >
+    <div className="min-h-screen bg-[#f7efe8] overflow-x-hidden overflow-y-auto animate-in fade-in duration-300">
       <div className="relative min-h-screen">
         <div className="absolute -top-24 -right-16 w-72 h-72 rounded-full bg-amber-200/40 blur-3xl pointer-events-none" />
         <div className="absolute top-36 -left-24 w-64 h-64 rounded-full bg-stone-300/40 blur-3xl pointer-events-none" />
@@ -157,7 +151,7 @@ export default function SignupPage() {
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { updateSiteConfig } from '../actions';
@@ -9,12 +9,12 @@ import { ImageUpload } from '@/components/admin/ImageUpload';
 import { toast } from 'sonner';
 import {
   DEFAULT_WHATSAPP_TEMPLATES,
-  WHATSAPP_TEMPLATE_META,
   renderWhatsAppTemplate,
   resolveWhatsAppTemplates,
   type WhatsAppTemplateKey,
   type WhatsAppTemplatesConfig,
 } from '@/lib/whatsapp';
+import { WHATSAPP_TEMPLATE_META } from '@/lib/whatsapp-admin';
 
 const RichTextEditor = dynamic(
   () => import('@/components/RichTextEditor').then((mod) => mod.RichTextEditor),
@@ -42,17 +42,25 @@ const toDateTimeLocal = (value: unknown): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+const CONTENT_SECTIONS = [
+  { key: 'footerContent', label: 'Footer Content', placeholder: 'Short description shown in footer...' },
+  { key: 'aboutContent', label: 'About Page Content', placeholder: 'Your brand story...' },
+  { key: 'privacyPolicy', label: 'Privacy Policy', placeholder: 'Your privacy policy text...' },
+  { key: 'termsConditions', label: 'Terms & Conditions', placeholder: 'Your terms and conditions...' },
+  { key: 'deliveryPolicy', label: 'Delivery Policy', placeholder: 'Your delivery policy...' },
+  { key: 'refundPolicy', label: 'Refund Policy', placeholder: 'Your refund policy...' },
+] as const;
+
 export default function SettingsClient({ initialData }: { initialData: Record<string, unknown> }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState('brand');
+  const [contentSection, setContentSection] = useState<(typeof CONTENT_SECTIONS)[number]['key']>('footerContent');
   const [formData, setFormData] = useState<Record<string, unknown>>(() => ({
     ...initialData,
     whatsappTemplates: resolveWhatsAppTemplates(initialData.whatsappTemplates),
   }));
   const [waGroupFilter, setWaGroupFilter] = useState<'all' | 'storefront' | 'admin'>('all');
-  // Track which tabs have been visited so their content stays mounted (avoids RichTextEditor re-init)
-  const visitedTabs = useRef<Set<string>>(new Set(['brand']));
 
   useEffect(() => {
     setFormData({
@@ -121,14 +129,14 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
 
       <div className="flex gap-1 bg-stone-100 p-1 rounded-xl mb-6 overflow-x-auto">
         {TABS.map(t => (
-          <button key={t.id} onClick={() => { visitedTabs.current.add(t.id); setTab(t.id); }} className={`px-4 py-2 text-sm font-bold rounded-lg whitespace-nowrap transition-colors ${tab === t.id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}>
+          <button key={t.id} onClick={() => setTab(t.id)} className={`px-4 py-2 text-sm font-bold rounded-lg whitespace-nowrap transition-colors ${tab === t.id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}>
             {t.label}
           </button>
         ))}
       </div>
 
       <form onSubmit={handleSubmit} className="bg-white p-8 rounded-xl shadow-sm border border-stone-200 space-y-6">
-        {visitedTabs.current.has('brand') && <div className={tab === 'brand' ? 'block' : 'hidden'}>
+        {tab === 'brand' && <div>
           <div className="space-y-6">
             <Field label="Store Name" value={String(formData.storeName || '')} onChange={v => set('storeName', v)} />
             <Field label="Banner Text" value={String(formData.bannerText || '')} onChange={v => set('bannerText', v)} />
@@ -151,11 +159,11 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <SelectField
                   label="Store Currency"
-                  value={String(formData.currencyCode || 'USD')}
+                  value={String(formData.currencyCode || 'NPR')}
                   onChange={v => set('currencyCode', v)}
                   options={[
-                    { label: 'USD ($)', value: 'USD' },
                     { label: 'NPR', value: 'NPR' },
+                    { label: 'USD ($)', value: 'USD' },
                   ]}
                 />
                 <DecimalField
@@ -171,7 +179,7 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
           </div>
         </div>}
 
-        {visitedTabs.current.has('seo') && <div className={tab === 'seo' ? 'block' : 'hidden'}>
+        {tab === 'seo' && (
           <div className="space-y-4">
             <Field label="Meta Title" value={String(formData.metaTitle || '')} onChange={v => set('metaTitle', v)} placeholder="e.g. Luxe Moon | Premium Korean Cosmetics" />
             <div>
@@ -179,9 +187,9 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
               <textarea className="w-full p-2 border rounded-lg" rows={3} value={String(formData.metaDescription || '')} onChange={e => set('metaDescription', e.target.value)} placeholder="Brief description for search engines..." />
             </div>
           </div>
-        </div>}
+        )}
 
-        {visitedTabs.current.has('contact') && <div className={tab === 'contact' ? 'block' : 'hidden'}>
+        {tab === 'contact' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Field label="Phone" value={String(formData.contactPhone || '')} onChange={v => set('contactPhone', v)} />
@@ -231,9 +239,9 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
               </div>
             </div>
           </div>
-        </div>}
+        )}
 
-        {visitedTabs.current.has('whatsapp') && <div className={tab === 'whatsapp' ? 'block' : 'hidden'}>
+        {tab === 'whatsapp' && (
           <div className="space-y-6">
             <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-[#ECFDF5] via-white to-[#FAF7F2] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
@@ -377,21 +385,22 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
               })}
             </div>
           </div>
-        </div>}
+        )}
 
-        {visitedTabs.current.has('delivery') && <div className={tab === 'delivery' ? 'block' : 'hidden'}>
+        {tab === 'delivery' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <NumberField label="Charge (Inside Valley)" value={Number(formData.deliveryChargeInside ?? 0)} onChange={v => set('deliveryChargeInside', v)} />
-              <NumberField label="Charge (Outside Valley)" value={Number(formData.deliveryChargeOutside ?? 0)} onChange={v => set('deliveryChargeOutside', v)} />
-              <NumberField label="Free Delivery Threshold" value={Number(formData.freeDeliveryThreshold ?? 0)} onChange={v => set('freeDeliveryThreshold', v)} />
-              <NumberField label="COD Fee" value={Number(formData.codFee ?? 0)} onChange={v => set('codFee', v)} />
+              <DecimalField label="Charge (Inside Valley)" value={Number(formData.deliveryChargeInside ?? 0)} onChange={v => set('deliveryChargeInside', v)} />
+              <DecimalField label="Charge (Outside Valley)" value={Number(formData.deliveryChargeOutside ?? 0)} onChange={v => set('deliveryChargeOutside', v)} />
+              <DecimalField label="Free Delivery Threshold" value={Number(formData.freeDeliveryThreshold ?? 0)} onChange={v => set('freeDeliveryThreshold', v)} />
+              <DecimalField label="COD Fee" value={Number(formData.codFee ?? 0)} onChange={v => set('codFee', v)} />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Field label="Est. Delivery (Inside Valley)" value={String(formData.estimatedDeliveryInside || '')} onChange={v => set('estimatedDeliveryInside', v)} />
               <Field label="Est. Delivery (Outside Valley)" value={String(formData.estimatedDeliveryOutside || '')} onChange={v => set('estimatedDeliveryOutside', v)} />
             </div>
             <ToggleField label="Express Delivery" checked={Boolean(formData.expressDeliveryEnabled)} onChange={v => set('expressDeliveryEnabled', v)} description="Allow customers to choose express delivery at checkout" />
+            <ToggleField label="Festive Sale Banner / Badge" checked={Boolean(formData.festiveSaleEnabled)} onChange={v => set('festiveSaleEnabled', v)} description="Highlight festive sale pricing across Nepal promotions" />
 
             <div className="border-t border-stone-200 pt-4 mt-4">
               <h3 className="text-sm font-bold text-stone-700 mb-3">Global Discount</h3>
@@ -442,43 +451,46 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
               </div>
             </div>
           </div>
-        </div>}
+        )}
 
-        {visitedTabs.current.has('content') && <div className={tab === 'content' ? 'block' : 'hidden'}>
-          <div className="space-y-6">
-            <div>
-              <label className="block text-sm font-bold text-stone-600 mb-1">Footer Content</label>
-              <RichTextEditor content={String(formData.footerContent || '')} onChange={v => set('footerContent', v)} placeholder="Short description shown in footer..." />
+        {tab === 'content' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap gap-2 pb-2 border-b border-stone-100">
+              {CONTENT_SECTIONS.map((sec) => (
+                <button
+                  key={sec.key}
+                  type="button"
+                  onClick={() => setContentSection(sec.key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    contentSection === sec.key
+                      ? 'bg-stone-900 text-white'
+                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                  }`}
+                >
+                  {sec.label}
+                </button>
+              ))}
             </div>
-            <div>
-              <label className="block text-sm font-bold text-stone-600 mb-1">About Page Content</label>
-              <RichTextEditor content={String(formData.aboutContent || '')} onChange={v => set('aboutContent', v)} placeholder="Your brand story..." />
-            </div>
-            <div>
-              <label className="block text-sm font-bold text-stone-600 mb-1">Privacy Policy</label>
-              <RichTextEditor content={String(formData.privacyPolicy || '')} onChange={v => set('privacyPolicy', v)} placeholder="Your privacy policy text..." />
-            </div>
-            <div>
-              <label className="block text-sm font-bold text-stone-600 mb-1">Terms &amp; Conditions</label>
-              <RichTextEditor content={String(formData.termsConditions || '')} onChange={v => set('termsConditions', v)} placeholder="Your terms and conditions..." />
-            </div>
-            <div>
-              <label className="block text-sm font-bold text-stone-600 mb-1">Delivery Policy</label>
-              <RichTextEditor content={String(formData.deliveryPolicy || '')} onChange={v => set('deliveryPolicy', v)} placeholder="Your delivery policy..." />
-            </div>
-            <div>
-              <label className="block text-sm font-bold text-stone-600 mb-1">Refund Policy</label>
-              <RichTextEditor content={String(formData.refundPolicy || '')} onChange={v => set('refundPolicy', v)} placeholder="Your refund policy..." />
-            </div>
+            {CONTENT_SECTIONS.filter((sec) => sec.key === contentSection).map((sec) => (
+              <div key={sec.key}>
+                <label className="block text-sm font-bold text-stone-600 mb-1.5">{sec.label}</label>
+                <RichTextEditor
+                  key={sec.key}
+                  content={String(formData[sec.key] || '')}
+                  onChange={(v) => set(sec.key, v)}
+                  placeholder={sec.placeholder}
+                />
+              </div>
+            ))}
           </div>
-        </div>}
+        )}
 
-        {visitedTabs.current.has('notifications') && <div className={tab === 'notifications' ? 'block' : 'hidden'}>
+        {tab === 'notifications' && (
           <div className="space-y-4">
             <ToggleField label="Email Notifications" checked={Boolean(formData.emailNotificationsEnabled)} onChange={v => set('emailNotificationsEnabled', v)} description="Send email notifications for order status changes (requires RESEND_API_KEY)" />
             <ToggleField label="SMS Notifications" checked={Boolean(formData.smsNotificationsEnabled)} onChange={v => set('smsNotificationsEnabled', v)} description="Send SMS notifications via Sparrow SMS (requires SPARROW_SMS_TOKEN)" />
           </div>
-        </div>}
+        )}
 
         <button disabled={saving} className="px-6 py-3 bg-stone-900 text-white font-bold rounded-xl flex items-center gap-2 hover:bg-stone-800 disabled:opacity-50">
           {saving ? <Loader2 className="animate-spin w-4 h-4" /> : <Save className="w-4 h-4" />}

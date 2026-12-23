@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import AdminCouponsClient from './AdminCouponsClient';
-import { verifyAdmin } from '@/lib/auth';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,7 @@ export default async function AdminCoupons({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await verifyAdmin();
+  await requireAdminPage();
   const sp = await searchParams;
   const page = Math.max(1, Number.parseInt(sp.page || '1', 10) || 1);
   const filter = (sp.filter || 'ALL').toUpperCase();
