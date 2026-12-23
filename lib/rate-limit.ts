@@ -2,14 +2,41 @@ import type { NextRequest } from 'next/server';
 import { prisma } from './prisma';
 import { logger } from './logger';
 
+function isPrivateOrLoopbackIp(ip: string): boolean {
+  return (
+    ip === '127.0.0.1' ||
+    ip === '::1' ||
+    ip.startsWith('10.') ||
+    ip.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(ip)
+  );
+}
+
 /**
- * Extract the best available client IP address from request headers.
+ * Extract the best available client IP address from request headers without trusting
+ * client-prependable leftmost X-Forwarded-For values behind CloudFront / ALB.
  */
 export function getClientIp(req: NextRequest | Request): string {
+  const cfViewer = req.headers.get('cloudfront-viewer-address')?.trim();
+  if (cfViewer) {
+    // CloudFront sends IPv4:port or [IPv6]:port
+    const host = cfViewer.startsWith('[')
+      ? cfViewer.slice(1, cfViewer.indexOf(']') > 0 ? cfViewer.indexOf(']') : undefined)
+      : cfViewer.replace(/:\d+$/, '');
+    if (host) return host.slice(0, 64);
+  }
+
   const forwardedFor = req.headers.get('x-forwarded-for');
   if (forwardedFor) {
-    const first = forwardedFor.split(',')[0]?.trim();
-    if (first) return first.slice(0, 64);
+    const hops = forwardedFor
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (hops.length > 0) {
+      // Pick the rightmost non-private hop (appended by edge proxy), falling back to rightmost
+      const externalRightmost = [...hops].reverse().find((ip) => !isPrivateOrLoopbackIp(ip));
+      return (externalRightmost || hops[hops.length - 1]).slice(0, 64);
+    }
   }
   const realIp = req.headers.get('x-real-ip')?.trim();
   if (realIp) return realIp.slice(0, 64);
@@ -38,31 +65,49 @@ export async function checkAndRecordRateLimit(options: RateLimitOptions): Promis
   const windowStart = new Date(Date.now() - options.windowMs);
 
   try {
-    const recentCount = await prisma.loginAttempt.count({
-      where: {
-        ip: bucketKey,
-        createdAt: { gte: windowStart },
-      },
-    });
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${bucketKey}))`;
 
-    if (recentCount >= options.limit) {
+      const recentCount = await tx.loginAttempt.count({
+        where: {
+          ip: bucketKey,
+          createdAt: { gte: windowStart },
+        },
+      });
+
+      if (recentCount >= options.limit) {
+        const oldest = await tx.loginAttempt.findFirst({
+          where: { ip: bucketKey, createdAt: { gte: windowStart } },
+          orderBy: { createdAt: 'asc' },
+          select: { createdAt: true },
+        });
+        const resetMs = oldest
+          ? Math.max(1000, oldest.createdAt.getTime() + options.windowMs - Date.now())
+          : options.windowMs;
+        return {
+          allowed: false as const,
+          remaining: 0,
+          retryAfterSeconds: Math.max(1, Math.ceil(resetMs / 1000)),
+        };
+      }
+
+      await tx.loginAttempt.create({
+        data: {
+          ip: bucketKey,
+          email: options.scope,
+          success: true,
+        },
+      });
+
       return {
-        allowed: false,
-        remaining: 0,
-        retryAfterSeconds: Math.max(1, Math.ceil(options.windowMs / 1000)),
+        allowed: true as const,
+        remaining: Math.max(0, options.limit - recentCount - 1),
+        retryAfterSeconds: 0,
       };
-    }
-
-    await prisma.loginAttempt.create({
-      data: {
-        ip: bucketKey,
-        email: options.scope,
-        success: true,
-      },
     });
 
     // Probabilistic cleanup of expired rate-limit entries (>24h old) to prevent unbounded table growth
-    if (Math.random() < 0.02) {
+    if (result.allowed && Math.random() < 0.02) {
       prisma.loginAttempt
         .deleteMany({
           where: {
@@ -73,11 +118,7 @@ export async function checkAndRecordRateLimit(options: RateLimitOptions): Promis
         .catch(() => {});
     }
 
-    return {
-      allowed: true,
-      remaining: Math.max(0, options.limit - recentCount - 1),
-      retryAfterSeconds: 0,
-    };
+    return result;
   } catch (error) {
     logger.warn('Rate-limit storage check failed', { scope: options.scope, error: String(error) });
     if (options.failClosed) {

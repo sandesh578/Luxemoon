@@ -175,6 +175,15 @@ export default function AdminTransformationsClient({
         <button
           onClick={() => {
             setEditingId(null);
+            setFormData({
+              beforeImage: '',
+              afterImage: '',
+              caption: '',
+              durationUsed: '',
+              productId: '',
+              productName: '',
+              isFeatured: false,
+            });
             setIsModalOpen(true);
           }}
           className="flex items-center gap-2 px-6 py-3 bg-stone-900 text-white font-bold rounded-2xl hover:bg-stone-800 transition-all shadow-xl shadow-stone-900/10 active:scale-95"

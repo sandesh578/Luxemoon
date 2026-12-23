@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
 import { AlertCircle, Clock, CreditCard, Loader2, Truck } from 'lucide-react';
-import { optimizeImage } from '@/lib/image';
+import { OptimizedImage } from '@/components/OptimizedImage';
 import { useConfig } from '@/components/Providers';
 import { formatCurrency } from '@/lib/currency';
 import { calculateDiscountedPrice } from '@/lib/settings';
@@ -67,6 +66,7 @@ type Props = {
   loading: boolean;
   error: string;
   showValidationSummary: boolean;
+  paymentMethod?: 'COD' | 'QR_FONEPAY' | 'QR_ESEWA';
   onCouponCodeChange: (value?: string) => void;
 };
 
@@ -83,6 +83,7 @@ export default function CheckoutSummary({
   loading,
   error,
   showValidationSummary,
+  paymentMethod = 'COD',
   onCouponCodeChange,
 }: Props) {
   const config = useConfig();
@@ -166,6 +167,38 @@ export default function CheckoutSummary({
     onCouponCodeChange(appliedCoupon?.code);
   }, [appliedCoupon, onCouponCodeChange]);
 
+  // Re-validate active coupon whenever delivery zone / items / subtotal change
+  useEffect(() => {
+    if (!appliedCoupon) return;
+    let cancelled = false;
+    fetch('/api/coupons/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: appliedCoupon.code,
+        subtotal,
+        itemIds: items.map((item) => item.id),
+      }),
+    })
+      .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => ({})) }))
+      .then(({ ok, data }) => {
+        if (cancelled) return;
+        if (!ok) {
+          setAppliedCoupon(null);
+          setCouponSuccess('');
+          setCouponError(data.error || 'Coupon no longer applies to this order.');
+        } else {
+          setAppliedCoupon(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // Intentionally omit `appliedCoupon` object reference to avoid loops; revalidate on subtotal/items/code changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appliedCoupon?.code, subtotal, items]);
+
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
     setValidatingCoupon(true);
@@ -213,7 +246,7 @@ export default function CheckoutSummary({
           return (
             <div key={`${item.id}:${item.variantLabel || ''}`} className="flex gap-3 text-sm">
               <div className="w-14 h-14 rounded-lg overflow-hidden bg-stone-100 flex-shrink-0">
-                <Image src={optimizeImage(item.images[0])} alt={item.name} width={56} height={56} className="w-full h-full object-cover" />
+                <OptimizedImage src={item.images?.[0]} alt={item.name} width={56} height={56} className="w-full h-full object-cover" />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-stone-900 truncate">{item.name}</p>
@@ -263,9 +296,9 @@ export default function CheckoutSummary({
           <span className="font-bold">{formatPrice(subtotal)}</span>
         </div>
         {totalDiscount > 0 && (
-          <div className="flex justify-between text-green-700 bg-green-50 border border-green-100 rounded-lg px-2 py-1">
-            <span className="flex items-center gap-1">{copy.savings}</span>
-            <span className="font-bold">- {formatPrice(totalDiscount)}</span>
+          <div className="flex justify-between text-green-700 bg-green-50 border border-green-100 rounded-lg px-2 py-1 text-xs">
+            <span className="flex items-center gap-1">{copy.savings} (Included)</span>
+            <span className="font-bold">You save {formatPrice(totalDiscount)}</span>
           </div>
         )}
         {couponDiscountAmount > 0 && (
@@ -328,7 +361,13 @@ export default function CheckoutSummary({
         disabled={loading}
         className="w-full py-3.5 bg-gradient-to-r from-[#5C3A21] to-[#C7782A] text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg transition-transform hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none"
       >
-        {loading ? <Loader2 className="animate-spin w-5 h-5" /> : copy.placeOrder}
+        {loading ? (
+          <Loader2 className="animate-spin w-5 h-5" />
+        ) : paymentMethod === 'COD' ? (
+          copy.placeOrder
+        ) : (
+          `Place Order (${paymentMethod === 'QR_ESEWA' ? 'eSewa / Khalti QR' : 'Fonepay QR'})`
+        )}
       </button>
       <p className="text-[11px] text-center text-stone-500">{copy.thanks}</p>
       <p className="text-[10px] text-center text-stone-400">{copy.termsNote}</p>

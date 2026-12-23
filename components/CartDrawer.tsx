@@ -3,8 +3,7 @@ import { useState, useEffect } from 'react';
 import { useCart, useLocationContext, useConfig, useI18n } from './Providers';
 import { X, ShoppingBag, Minus, Plus, MessageCircle, MapPin, Clock3 } from 'lucide-react';
 import Link from 'next/link';
-import Image from 'next/image';
-import { optimizeImage } from '@/lib/image';
+import { OptimizedImage } from './OptimizedImage';
 import { formatCurrency } from '@/lib/currency';
 import { calculateDiscountedPrice } from '@/lib/settings';
 import { WhatsAppQuickOrderModal } from './WhatsAppQuickOrderModal';
@@ -28,18 +27,36 @@ export const CartDrawer = () => {
       // Ignore storage access errors
     }
   }, [isCartOpen, items.length]);
+
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsCartOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isCartOpen, setIsCartOpen]);
+
   const formatPrice = (amount: number) => formatCurrency(amount, config.currencyCode);
   const isNe = locale === 'ne';
 
   const remainingForFreeDelivery = Math.max(0, config.freeDeliveryThreshold - cartTotal);
-  const progressPercent = Math.min(100, (cartTotal / config.freeDeliveryThreshold) * 100);
+  const progressPercent =
+    config.freeDeliveryThreshold > 0
+      ? Math.min(100, (cartTotal / config.freeDeliveryThreshold) * 100)
+      : 100;
 
   if (!isCartOpen && !waModalOpen) return null;
 
   return (
     <>
       {isCartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Shopping Bag">
+        <div className="fixed inset-0 z-[90] flex justify-end" role="dialog" aria-modal="true" aria-label="Shopping Bag">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsCartOpen(false)} />
           <div className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col animate-slide-in-right">
             <div className="p-5 border-b flex justify-between items-center bg-stone-50">
@@ -136,8 +153,8 @@ export const CartDrawer = () => {
                   return (
                     <div key={key} className="flex gap-4 group">
                       <div className="w-20 h-20 bg-stone-100 rounded-lg overflow-hidden flex-shrink-0">
-                        <Image
-                          src={optimizeImage(item.images[0])}
+                        <OptimizedImage
+                          src={item.images?.[0]}
                           alt={item.name}
                           width={80}
                           height={80}
@@ -243,6 +260,11 @@ export const CartDrawer = () => {
           priceOutside: item.priceOutside,
           quantity: item.quantity,
           image: item.images?.[0],
+          variantLabel: item.variantLabel || null,
+          discountPercent: item.discountPercent,
+          discountFixed: item.discountFixed,
+          discountStart: item.discountStart ? String(item.discountStart) : null,
+          discountEnd: item.discountEnd ? String(item.discountEnd) : null,
         }))}
       />
     </>

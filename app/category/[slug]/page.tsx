@@ -24,8 +24,8 @@ export default async function CategoryPage({
 
   const [config, categoryData] = await Promise.all([
     getSiteConfig(),
-    prisma.category.findUnique({
-      where: { slug },
+    prisma.category.findFirst({
+      where: { slug, isActive: true, isArchived: false, deletedAt: null },
       select: {
         id: true,
         name: true,

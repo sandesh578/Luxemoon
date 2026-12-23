@@ -56,6 +56,10 @@ interface RelatedProduct {
     priceOutside?: number;
     stock?: number;
     originalPrice?: number | null;
+    discountPercent?: number;
+    discountFixed?: number | null;
+    discountStart?: string | null;
+    discountEnd?: string | null;
     images: string[];
 }
 
@@ -80,6 +84,9 @@ interface ProductData {
     stock: number;
     videoUrl?: string | null;
     discountPercent?: number;
+    discountFixed?: number | null;
+    discountStart?: string | Date | null;
+    discountEnd?: string | Date | null;
     weight?: string | null;
     tags?: string[];
     variants?: ProductVariantOption[];
@@ -96,7 +103,7 @@ function getVideoEmbed(url: string): string | null {
     return null;
 }
 
-import { calculateDiscountedPrice } from '@/lib/settings';
+import { calculateDiscountedPrice, isDiscountActive } from '@/lib/settings';
 
 export default function ProductPageClient({ product }: { product: ProductData }) {
     const variantList = Array.isArray(product.variants) ? product.variants.filter((v) => v?.name) : [];
@@ -163,13 +170,20 @@ export default function ProductPageClient({ product }: { product: ProductData })
     const wishlisted = isWishlisted(product.id);
 
     const activeVariant = variantList.find((v) => v.name === selectedVariant) || null;
+    const effectiveStock =
+        typeof activeVariant?.stock === 'number'
+            ? Math.min(product.stock, Math.max(0, activeVariant.stock))
+            : product.stock;
     const effectiveInside = activeVariant?.priceInside && activeVariant.priceInside > 0 ? activeVariant.priceInside : product.priceInside;
     const effectiveOutside = activeVariant?.priceOutside && activeVariant.priceOutside > 0 ? activeVariant.priceOutside : product.priceOutside;
     const basePrice = isInsideValley ? effectiveInside : effectiveOutside;
     const price = calculateDiscountedPrice(basePrice, product as any, config as any);
     const { reviews } = product;
-    const derivedDiscount = product.discountPercent && product.discountPercent > 0
-        ? product.discountPercent
+    const productDiscountActive =
+        isDiscountActive(product.discountStart, product.discountEnd) &&
+        Boolean(product.discountPercent && product.discountPercent > 0);
+    const derivedDiscount = productDiscountActive
+        ? product.discountPercent!
         : (product.originalPrice && product.originalPrice > price)
             ? Math.max(1, Math.round(((product.originalPrice - price) / product.originalPrice) * 100))
             : 0;
@@ -199,14 +213,19 @@ export default function ProductPageClient({ product }: { product: ProductData })
     };
 
     const handleAddToCart = () => {
+        if (effectiveStock <= 0) {
+            toast.error('This option is currently out of stock.');
+            return;
+        }
         try {
             setCartError(null);
             addToCart({
                 ...(product as any),
                 priceInside: effectiveInside,
                 priceOutside: effectiveOutside,
+                stock: effectiveStock,
                 variantLabel: activeVariant?.name || null,
-            }, quantity);
+            }, Math.min(effectiveStock, quantity));
             toast.success('Added to cart!');
         } catch {
             const msg = "We couldn't add this item. Please refresh and try again.";
@@ -382,8 +401,8 @@ export default function ProductPageClient({ product }: { product: ProductData })
                     </div>
                     <div className="flex flex-wrap gap-3">
                         {config.showStockOnProduct && (
-                            <span className={`px-3 py-1 rounded-full text-xs font-bold border ${product.stock > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-red-50 text-red-700 border-red-100'}`}>
-                                {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
+                            <span className={`px-3 py-1 rounded-full text-xs font-bold border ${effectiveStock > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-red-50 text-red-700 border-red-100'}`}>
+                                {effectiveStock > 0 ? `${effectiveStock} in stock` : 'Out of stock'}
                             </span>
                         )}
                         {product.weight && (
@@ -530,7 +549,7 @@ export default function ProductPageClient({ product }: { product: ProductData })
                     </div>
 
                     {/* Add to Cart */}
-                    {product.stock > 0 ? (
+                    {effectiveStock > 0 ? (
                         <div className="space-y-4 pt-8">
                             {cartError && (
                                 <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 text-red-700 border border-red-100 text-sm">
@@ -541,8 +560,8 @@ export default function ProductPageClient({ product }: { product: ProductData })
                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
                                 <div className="flex items-center justify-center border border-stone-200 rounded-xl bg-white">
                                     <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} className="p-3 hover:bg-stone-50"><Minus className="w-4 h-4" /></button>
-                                    <span className="px-4 font-bold text-lg">{quantity}</span>
-                                    <button type="button" onClick={() => setQuantity(Math.min(product.stock, quantity + 1))} className="p-3 hover:bg-stone-50"><Plus className="w-4 h-4" /></button>
+                                    <span className="px-4 font-bold text-lg">{Math.min(effectiveStock, quantity)}</span>
+                                    <button type="button" onClick={() => setQuantity(Math.min(effectiveStock, quantity + 1))} className="p-3 hover:bg-stone-50"><Plus className="w-4 h-4" /></button>
                                 </div>
                                 <button
                                     onClick={handleAddToCart}
@@ -598,6 +617,8 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                             } else {
                                                 toast.error(json.error || 'Could not save alert');
                                             }
+                                        } catch {
+                                            toast.error('Network error. Please try again.');
                                         } finally {
                                             setNotifySaving(false);
                                         }
@@ -649,7 +670,7 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                 <p className="text-sm text-stone-500">Complete your ritual with curated pairings.</p>
                             </div>
                             <div className="flex items-center gap-3">
-                                {product.stock > 0 && product.relatedProducts[0] && (product.relatedProducts[0].stock ?? 10) > 0 && (
+                                {effectiveStock > 0 && product.relatedProducts[0] && (product.relatedProducts[0].stock ?? 10) > 0 && (
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -658,6 +679,7 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                                 ...(product as any),
                                                 priceInside: effectiveInside,
                                                 priceOutside: effectiveOutside,
+                                                stock: effectiveStock,
                                                 variantLabel: activeVariant?.name || null,
                                             }, 1);
                                             addToCart({
@@ -668,6 +690,10 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                                 priceInside: companion.priceInside,
                                                 priceOutside: companion.priceOutside ?? companion.priceInside,
                                                 originalPrice: companion.originalPrice ?? null,
+                                                discountPercent: companion.discountPercent ?? 0,
+                                                discountFixed: companion.discountFixed ?? null,
+                                                discountStart: companion.discountStart ?? null,
+                                                discountEnd: companion.discountEnd ?? null,
                                                 images: companion.images,
                                                 features: [],
                                                 category: product.category,
@@ -684,20 +710,24 @@ export default function ProductPageClient({ product }: { product: ProductData })
                             </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                            {product.relatedProducts.map((rp) => (
+                            {product.relatedProducts.map((rp) => {
+                                const rpRaw = isInsideValley ? rp.priceInside : (rp.priceOutside ?? rp.priceInside);
+                                const rpFinal = calculateDiscountedPrice(rpRaw, rp as any, config as any);
+                                return (
                                 <div key={rp.id} className="rounded-2xl border border-stone-100 p-4 bg-stone-50/60 lux-hover-lift">
                                     <Link href={`/products/${rp.slug}`} className="block">
                                         <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-white mb-3">
                                             <Image src={optimizeImage(rp.images[0])} alt={rp.name} fill sizes="(max-width:768px) 100vw, 33vw" className="object-cover" />
                                         </div>
                                         <h4 className="font-bold text-stone-900 text-sm line-clamp-2">{rp.name}</h4>
-                                        <p className="text-sm text-stone-600 mt-1">{formatPrice(rp.priceInside)}</p>
+                                        <p className="text-sm text-stone-600 mt-1">{formatPrice(rpFinal)}</p>
                                     </Link>
                                     <div className="mt-3">
                                         <QuickAddButton product={{ ...rp, category: product.category, priceOutside: rp.priceOutside ?? rp.priceInside, description: '', features: [], stock: rp.stock ?? 10 }} />
                                     </div>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
                 </section>
@@ -829,8 +859,8 @@ export default function ProductPageClient({ product }: { product: ProductData })
                 <ProductReviewsSection productId={product.id} reviews={reviews} />
             </div>
 
-            {product.stock > 0 && showDesktopStickyBuy && (
-                <div className="hidden lg:block fixed bottom-5 left-1/2 -translate-x-1/2 z-50">
+            {effectiveStock > 0 && showDesktopStickyBuy && (
+                <div className="hidden lg:block fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
                     <div className="bg-white/95 backdrop-blur-xl border border-stone-200 rounded-2xl shadow-2xl px-5 py-3 flex items-center gap-5">
                         <div>
                             <p className="text-xs text-stone-500">{product.name}</p>
@@ -838,8 +868,8 @@ export default function ProductPageClient({ product }: { product: ProductData })
                         </div>
                         <div className="flex items-center border border-stone-200 rounded-xl bg-white">
                             <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} className="p-2 hover:bg-stone-50"><Minus className="w-4 h-4" /></button>
-                            <span className="px-3 font-bold">{quantity}</span>
-                            <button type="button" onClick={() => setQuantity(Math.min(product.stock, quantity + 1))} className="p-2 hover:bg-stone-50"><Plus className="w-4 h-4" /></button>
+                            <span className="px-3 font-bold">{Math.min(effectiveStock, quantity)}</span>
+                            <button type="button" onClick={() => setQuantity(Math.min(effectiveStock, quantity + 1))} className="p-2 hover:bg-stone-50"><Plus className="w-4 h-4" /></button>
                         </div>
                         <button
                             type="button"
@@ -862,7 +892,7 @@ export default function ProductPageClient({ product }: { product: ProductData })
             )}
 
             {/* Sticky Mobile CTA */}
-            {product.stock > 0 && (
+            {effectiveStock > 0 && (
                 <div className="fixed bottom-0 left-0 right-0 bg-white/95 border-t border-stone-200 p-3 lg:hidden z-40 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] backdrop-blur-lg">
                     <div className="flex gap-2">
                         <button
@@ -890,11 +920,16 @@ export default function ProductPageClient({ product }: { product: ProductData })
                 items={[
                     {
                         id: product.id,
-                        name: activeVariant ? `${product.name} (${activeVariant.name})` : product.name,
+                        name: product.name,
                         priceInside: effectiveInside,
                         priceOutside: effectiveOutside,
-                        quantity,
+                        quantity: Math.min(effectiveStock || 1, quantity),
                         image: product.images?.[0],
+                        variantLabel: activeVariant?.name || null,
+                        discountPercent: product.discountPercent,
+                        discountFixed: product.discountFixed,
+                        discountStart: product.discountStart ? String(product.discountStart) : null,
+                        discountEnd: product.discountEnd ? String(product.discountEnd) : null,
                     },
                 ]}
             />

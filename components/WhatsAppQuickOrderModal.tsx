@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { X, MessageCircle, Loader2, MapPin, Truck, ShieldCheck, AlertCircle } from 'lucide-react';
 import { useCart, useConfig, useI18n, useLocationContext } from './Providers';
 import { formatCurrency } from '@/lib/currency';
+import { calculateDiscountedPrice } from '@/lib/settings';
 import { getAreasForRegion, isCoreUrbanArea, SHIPPING_REGIONS } from '@/lib/region-data';
 import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
 import { buildWhatsAppOrderMessage, buildWhatsAppUrl } from '@/lib/whatsapp';
@@ -16,6 +17,11 @@ export interface QuickOrderItem {
   priceOutside: number;
   quantity: number;
   image?: string;
+  variantLabel?: string | null;
+  discountPercent?: number | null;
+  discountFixed?: number | null;
+  discountStart?: string | null;
+  discountEnd?: string | null;
 }
 
 interface WhatsAppQuickOrderModalProps {
@@ -51,8 +57,27 @@ export function WhatsAppQuickOrderModal({
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [sessionIdempotencyKey, setSessionIdempotencyKey] = useState(
+    () => `wa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  );
 
   const districts = useMemo(() => getAreasForRegion(province), [province]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSessionIdempotencyKey(`wa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+      setError('');
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (district) {
@@ -68,10 +93,12 @@ export function WhatsAppQuickOrderModal({
 
   if (!isOpen) return null;
 
-  const subtotal = items.reduce((sum, item) => {
-    const unit = isInsideValley ? item.priceInside : item.priceOutside;
-    return sum + unit * item.quantity;
-  }, 0);
+  const lineUnitPrice = (item: QuickOrderItem) => {
+    const raw = isInsideValley ? Number(item.priceInside) || 0 : Number(item.priceOutside) || 0;
+    return calculateDiscountedPrice(raw, item as any, config as any);
+  };
+
+  const subtotal = items.reduce((sum, item) => sum + lineUnitPrice(item) * item.quantity, 0);
 
   const deliveryCharge =
     subtotal >= config.freeDeliveryThreshold
@@ -81,7 +108,12 @@ export function WhatsAppQuickOrderModal({
       : config.deliveryChargeOutside;
 
   const codFee = config.codFee || 0;
-  const total = subtotal + deliveryCharge + codFee;
+  const taxRate = Number(config.taxRatePercent) || 0;
+  const extraTax =
+    taxRate > 0 && config.taxIncludedInPrice === false
+      ? Math.round(subtotal * (taxRate / 100) * 100) / 100
+      : 0;
+  const total = Math.round((subtotal + deliveryCharge + codFee + extraTax) * 100) / 100;
   const formatPrice = (amount: number) => formatCurrency(amount, config.currencyCode);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -112,7 +144,6 @@ export function WhatsAppQuickOrderModal({
 
     setLoading(true);
     try {
-      const idempotencyKey = `wa_${normalizedPhone}_${Date.now()}`;
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -127,11 +158,12 @@ export function WhatsAppQuickOrderModal({
           isInsideValley,
           orderSource: 'WHATSAPP',
           paymentMethod: 'COD',
-          idempotencyKey,
+          idempotencyKey: sessionIdempotencyKey,
           couponCode: couponCode || undefined,
           items: items.map((item) => ({
             productId: item.id,
             quantity: item.quantity,
+            variantLabel: item.variantLabel || undefined,
           })),
         }),
       });
@@ -154,15 +186,15 @@ export function WhatsAppQuickOrderModal({
         paymentMethod: 'COD',
         couponCode: data.couponCode,
         couponDiscount: data.couponDiscount,
-        deliveryCharge,
+        deliveryCharge: Number(data.deliveryFee ?? deliveryCharge + codFee),
         total: Number(data.total ?? total),
         currencyCode: config.currencyCode,
         storeName: config.storeName,
         templates: config.whatsappTemplates,
         items: items.map((item) => ({
-          name: item.name,
+          name: `${item.name}${item.variantLabel ? ` (${item.variantLabel})` : ''}`,
           quantity: item.quantity,
-          unitPrice: isInsideValley ? item.priceInside : item.priceOutside,
+          unitPrice: lineUnitPrice(item),
         })),
       });
 
@@ -182,7 +214,12 @@ export function WhatsAppQuickOrderModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isNe ? 'व्हाट्सएप अर्डर' : 'Express WhatsApp Order'}
+    >
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={onClose} />
       <div className="relative w-full sm:max-w-lg bg-[#FDFCFB] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up">
         {/* Header */}
@@ -215,12 +252,13 @@ export function WhatsAppQuickOrderModal({
           {/* Summary */}
           <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 space-y-2">
             {items.map((item) => (
-              <div key={item.id} className="flex justify-between text-xs text-stone-700 gap-2">
+              <div key={`${item.id}::${item.variantLabel || ''}`} className="flex justify-between text-xs text-stone-700 gap-2">
                 <span className="font-medium truncate">
                   {item.quantity}x {item.name}
+                  {item.variantLabel ? ` (${item.variantLabel})` : ''}
                 </span>
                 <span className="font-bold whitespace-nowrap">
-                  {formatPrice((isInsideValley ? item.priceInside : item.priceOutside) * item.quantity)}
+                  {formatPrice(lineUnitPrice(item) * item.quantity)}
                 </span>
               </div>
             ))}

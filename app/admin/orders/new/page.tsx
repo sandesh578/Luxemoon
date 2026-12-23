@@ -1,9 +1,11 @@
 import { prisma } from '@/lib/prisma';
 import ManualOrderForm from './ManualOrderForm';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export default async function NewManualOrderPage() {
+  await requireAdminPage();
   const initialProducts = (
     await prisma.product.findMany({
       where: { isActive: true, isArchived: false, isDeleted: false },

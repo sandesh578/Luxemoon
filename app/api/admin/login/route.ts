@@ -8,23 +8,21 @@ import { getClientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
-validateServerEnv();
-
 function constantTimeEquals(a: string, b: string): boolean {
   const digestA = createHash('sha256').update(a).digest();
   const digestB = createHash('sha256').update(b).digest();
   return timingSafeEqual(digestA, digestB);
 }
 
-const rawAdminEmail = process.env.ADMIN_EMAIL;
-const rawAdminPass = process.env.ADMIN_PASSWORD;
-
-if (!rawAdminEmail || !rawAdminPass) {
-  throw new Error('Missing required environment variables: ADMIN_EMAIL, ADMIN_PASSWORD');
+function getAdminCredentials(): { adminEmail: string; adminPass: string } {
+  validateServerEnv();
+  const rawAdminEmail = process.env.ADMIN_EMAIL;
+  const rawAdminPass = process.env.ADMIN_PASSWORD;
+  if (!rawAdminEmail || !rawAdminPass) {
+    throw new Error('Missing required environment variables: ADMIN_EMAIL, ADMIN_PASSWORD');
+  }
+  return { adminEmail: rawAdminEmail.trim(), adminPass: rawAdminPass };
 }
-
-const adminEmail: string = rawAdminEmail.trim();
-const adminPass: string = rawAdminPass;
 
 async function safeCountRecentFailedAttempts(ip: string) {
   try {
@@ -63,7 +61,12 @@ async function safeClearFailedAttempts(ip: string) {
 
 export async function POST(req: Request) {
   try {
-    const { email, password } = await req.json();
+    const { adminEmail, adminPass } = getAdminCredentials();
+    const rawBody = await req.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== 'object') {
+      return NextResponse.json({ error: 'Invalid login payload.' }, { status: 400 });
+    }
+    const { email, password } = rawBody as { email?: unknown; password?: unknown };
     const ip = getClientIp(req);
 
     const recentFailedAttempts = await safeCountRecentFailedAttempts(ip);

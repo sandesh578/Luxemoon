@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { setUserSession } from '@/lib/auth';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
+import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
 
 const RegisterSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
@@ -37,6 +39,18 @@ export async function POST(request: Request) {
       );
     }
 
+    let normalizedPhone: string | null = null;
+    if (parsed.data.phone && parsed.data.phone.trim().length > 0) {
+      const candidate = normalizeNepalPhone(parsed.data.phone);
+      if (!isValidNepalMobile(candidate)) {
+        return NextResponse.json(
+          { error: 'Please enter a valid 10-digit Nepal mobile number (e.g. 98XXXXXXXX).' },
+          { status: 400 }
+        );
+      }
+      normalizedPhone = candidate;
+    }
+
     const normalizedEmail = parsed.data.email.toLowerCase();
     const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existing) {
@@ -48,7 +62,7 @@ export async function POST(request: Request) {
       data: {
         name: parsed.data.name,
         email: normalizedEmail,
-        phone: parsed.data.phone && parsed.data.phone.length > 0 ? parsed.data.phone : null,
+        phone: normalizedPhone,
         password: hashedPassword,
       },
     });
@@ -59,7 +73,10 @@ export async function POST(request: Request) {
       success: true,
       user: { id: user.id, name: user.name, email: user.email },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json({ error: 'An account with this email already exists' }, { status: 409 });
+    }
     return NextResponse.json({ error: 'Registration failed. Please try again.' }, { status: 500 });
   }
 }

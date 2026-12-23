@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
-import { calculateDiscountedPrice } from '@/lib/settings';
-import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
+import { calculateDiscountedPrice } from './settings';
+import { decimalToNumber, decimalToNumberOrNull } from './decimal';
 
 export const storefrontProductSelect = {
   id: true,
@@ -55,6 +55,8 @@ export type StorefrontProduct = Omit<
 > & {
   priceInside: number;
   priceOutside: number;
+  basePriceInside: number;
+  basePriceOutside: number;
   originalPrice: number | null;
   discountStart: string | null;
   discountEnd: string | null;
@@ -80,6 +82,8 @@ export function serializeStorefrontProduct(
     ...product,
     priceInside: calculateDiscountedPrice(baseInside, product, config),
     priceOutside: calculateDiscountedPrice(baseOutside, product, config),
+    basePriceInside: baseInside,
+    basePriceOutside: baseOutside,
     originalPrice,
     discountStart: product.discountStart?.toISOString() ?? null,
     discountEnd: product.discountEnd?.toISOString() ?? null,

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ChevronRight, Home, ShoppingBag, Info, Phone, User, Package, LogOut, X } from 'lucide-react';
@@ -43,6 +44,15 @@ export function MobileMenuDrawer({
     return ChevronRight;
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   return (
     <>
       {open && (
@@ -55,6 +65,9 @@ export function MobileMenuDrawer({
           />
 
           <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
             className="md:hidden fixed top-0 left-0 h-full w-[85%] max-w-sm bg-gradient-to-b from-[#f8f3ef] to-[#efe7df] z-[120] flex flex-col shadow-xl overflow-x-hidden overflow-y-auto"
           >
             <div className="px-4 py-5 border-b border-stone-200/70">

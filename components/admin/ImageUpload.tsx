@@ -89,7 +89,7 @@ export function ImageUpload({ images, onChange, maxImages = 5, folder = 'luxemoo
             'image/jpeg': ['.jpeg', '.jpg'],
             'image/png': ['.png'],
             'image/webp': ['.webp'],
-            'image/svg+xml': ['.svg'],
+            ...(context === 'logos' ? { 'image/svg+xml': ['.svg'] } : {}),
         },
         maxSize: 10 * 1024 * 1024,
         disabled: uploading,
@@ -102,20 +102,16 @@ export function ImageUpload({ images, onChange, maxImages = 5, folder = 'luxemoo
 
         try {
             if (urlToRemove.includes('res.cloudinary.com')) {
-                // Extract public ID from Cloudinary URL
-                // Support multiple versions of Cloudinary URLs
                 const urlParts = urlToRemove.split('/');
-                const filenamePos = urlParts.length - 1;
-                const pathParts = [];
-                let i = filenamePos;
+                const pathParts: string[] = [];
+                let i = urlParts.length - 1;
 
-                // Keep appending reverse until we hit 'upload' or 'v...' version string
-                while (i >= 0 && urlParts[i] !== 'upload' && !urlParts[i].startsWith('v')) {
+                // Stop only at 'upload' or version segment like 'v1712345678'
+                while (i >= 0 && urlParts[i] !== 'upload' && !/^v\d+$/.test(urlParts[i])) {
                     pathParts.unshift(urlParts[i]);
                     i--;
                 }
 
-                // Join path parts and remove extension
                 const rawPublicId = pathParts.join('/');
                 const publicId = rawPublicId.replace(/\.[^/.]+$/, '');
 

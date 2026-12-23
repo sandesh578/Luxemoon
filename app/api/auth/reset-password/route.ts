@@ -5,6 +5,7 @@ import { decrypt } from '@/lib/auth-edge';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 200;
 
 type ResetPayload = {
   type?: unknown;
@@ -38,9 +39,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Reset token and new password are required.' }, { status: 400 });
     }
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
+    if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
       return NextResponse.json(
-        { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` },
+        { error: `Password must be between ${MIN_PASSWORD_LENGTH} and ${MAX_PASSWORD_LENGTH} characters.` },
         { status: 400 }
       );
     }
@@ -59,25 +60,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid or expired reset link.' }, { status: 400 });
     }
 
+    const issuedMs =
+      typeof payload.issuedAtMs === 'number'
+        ? payload.issuedAtMs
+        : typeof payload.iat === 'number'
+          ? payload.iat * 1000
+          : 0;
+
     // Enforce single-use invalidation once password has been updated after token issue time
     if (user.passwordUpdatedAt) {
       const updatedMs = user.passwordUpdatedAt.getTime();
-      const issuedMs =
-        typeof payload.issuedAtMs === 'number'
-          ? payload.issuedAtMs
-          : typeof payload.iat === 'number'
-            ? payload.iat * 1000
-            : 0;
       if (issuedMs <= updatedMs) {
         return NextResponse.json({ error: 'This reset link has already been used.' }, { status: 400 });
       }
     }
 
     const nextHash = await bcrypt.hash(password, 12);
-    await prisma.user.update({
-      where: { id: user.id },
+    const updated = await prisma.user.updateMany({
+      where: {
+        id: user.id,
+        isActive: true,
+        OR: [
+          { passwordUpdatedAt: null },
+          ...(issuedMs > 0 ? [{ passwordUpdatedAt: { lt: new Date(issuedMs) } }] : []),
+        ],
+      },
       data: { password: nextHash, passwordUpdatedAt: new Date() },
     });
+
+    if (updated.count === 0) {
+      return NextResponse.json({ error: 'This reset link has already been used.' }, { status: 400 });
+    }
 
     return NextResponse.json({ success: true });
   } catch {

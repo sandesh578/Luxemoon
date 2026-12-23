@@ -16,8 +16,8 @@ const CheckoutFormSchema = z.object({
     message: 'Please enter a valid 10-digit Nepal mobile number (e.g. 98XXXXXXXX).',
   }),
   address: z.string().trim().min(1, 'Kindly provide your delivery address.'),
-  province: z.string().optional(),
-  district: z.string().optional(),
+  province: z.string().trim().min(1, 'Please select your province.'),
+  district: z.string().trim().min(1, 'Please select your district.'),
   deliveryZone: z.enum(['inside', 'outside'], { message: 'Please select your delivery location.' }),
 });
 
@@ -136,20 +136,20 @@ export default function CheckoutPage() {
         if (defaultAddr) {
           setForm(prev => ({
             ...prev,
-            customerName: defaultAddr.fullName || prev.customerName,
-            phone: defaultAddr.phone || prev.phone,
-            email: profile.email || prev.email,
+            customerName: prev.customerName || defaultAddr.fullName || '',
+            phone: prev.phone || defaultAddr.phone || '',
+            email: prev.email || profile.email || '',
             province: defaultAddr.province || prev.province,
             district: defaultAddr.district || prev.district,
-            address: defaultAddr.address || prev.address,
-            landmark: defaultAddr.landmark || prev.landmark,
+            address: prev.address || defaultAddr.address || '',
+            landmark: prev.landmark || defaultAddr.landmark || '',
           }));
         } else if (profile) {
           setForm(prev => ({
             ...prev,
-            customerName: profile.name || prev.customerName,
-            phone: profile.phone || prev.phone,
-            email: profile.email || prev.email,
+            customerName: prev.customerName || profile.name || '',
+            phone: prev.phone || profile.phone || '',
+            email: prev.email || profile.email || '',
           }));
         }
       } catch {
@@ -166,6 +166,11 @@ export default function CheckoutPage() {
       setDeliveryZone(inValley ? 'inside' : 'outside');
     }
   }, [form.district, setInsideValley]);
+
+  // Keep local deliveryZone synchronized if CartDrawer toggles LocationContext
+  useEffect(() => {
+    setDeliveryZone(isInsideValley ? 'inside' : 'outside');
+  }, [isInsideValley]);
 
   // Auto-clear district when province changes
   useEffect(() => {
@@ -189,6 +194,8 @@ export default function CheckoutPage() {
     if (field === 'customerName') return isNe ? 'कृपया तपाईंको पूरा नाम लेख्नुहोस् ताकि हामी सही व्यक्तिलाई डेलिभरी गर्न सकौं।' : 'Please enter your full name so we know who to deliver to.';
     if (field === 'phone') return isNe ? 'कृपया मान्य मोबाइल नम्बर लेख्नुहोस् (98XXXXXXXX)।' : 'Please enter a valid mobile number (98XXXXXXXX).';
     if (field === 'address') return isNe ? 'कृपया डेलिभरी ठेगाना लेख्नुहोस्।' : 'Kindly provide your delivery address.';
+    if (field === 'province') return isNe ? 'कृपया प्रदेश छान्नुहोस्।' : 'Please select your province.';
+    if (field === 'district') return isNe ? 'कृपया जिल्ला छान्नुहोस्।' : 'Please select your district.';
     if (field === 'deliveryZone') return isNe ? 'कृपया डेलिभरी स्थान छान्नुहोस्।' : 'Please select your delivery location.';
     return isNe ? 'कृपया यो विवरण जाँच गर्नुहोस्।' : 'Please check this field.';
   };
@@ -341,7 +348,14 @@ export default function CheckoutPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => { setDeliveryZone('inside'); setInsideValley(true); validateField('deliveryZone'); }}
+                  onClick={() => {
+                    setDeliveryZone('inside');
+                    setInsideValley(true);
+                    if (!isCoreUrbanArea(form.district)) {
+                      setForm(prev => ({ ...prev, province: 'Bagmati', district: 'Kathmandu' }));
+                    }
+                    validateField('deliveryZone');
+                  }}
                   className={`text-left p-4 rounded-xl border transition-all ${deliveryZone === 'inside' ? 'border-amber-500 bg-amber-50 shadow-md shadow-amber-100' : 'border-stone-200 bg-white hover:border-amber-200'}`}
                 >
                   <div className="flex items-center gap-2 font-bold text-stone-800"><Truck className="w-4 h-4 text-amber-600" /> {copy.insideValley}</div>
@@ -349,7 +363,14 @@ export default function CheckoutPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setDeliveryZone('outside'); setInsideValley(false); validateField('deliveryZone'); }}
+                  onClick={() => {
+                    setDeliveryZone('outside');
+                    setInsideValley(false);
+                    if (isCoreUrbanArea(form.district)) {
+                      setForm(prev => ({ ...prev, province: 'Gandaki', district: 'Kaski' }));
+                    }
+                    validateField('deliveryZone');
+                  }}
                   className={`text-left p-4 rounded-xl border transition-all ${deliveryZone === 'outside' ? 'border-amber-500 bg-amber-50 shadow-md shadow-amber-100' : 'border-stone-200 bg-white hover:border-amber-200'}`}
                 >
                   <div className="flex items-center gap-2 font-bold text-stone-800"><Navigation2 className="w-4 h-4 text-amber-600" /> {copy.outsideValley}</div>
@@ -532,6 +553,7 @@ export default function CheckoutPage() {
             loading={loading}
             error={error}
             showValidationSummary={showValidationSummary}
+            paymentMethod={paymentMethod}
             onCouponCodeChange={setAppliedCouponCode}
           />
         </div>

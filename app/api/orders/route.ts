@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
@@ -7,9 +8,10 @@ import { sendOrderNotificationEmail } from '@/lib/notifications';
 import { logger } from '@/lib/logger';
 import { calculateDiscountedPrice } from '@/lib/settings';
 import { getSiteConfig } from '@/lib/settings-server';
-import { isValidRegionArea } from '@/lib/region-data';
+import { isCoreUrbanArea, isValidRegionArea } from '@/lib/region-data';
 import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
 import { getUserSession } from '@/lib/auth';
+import { decrypt, encryptWithExpiration } from '@/lib/auth-edge';
 import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
 import { getClientIp } from '@/lib/rate-limit';
 import { isSafeHttpUrl } from '@/lib/review-validation';
@@ -70,6 +72,108 @@ class OrderBusinessError extends Error {
   }
 }
 
+const ORDER_RECEIPT_COOKIE = 'lm_order_receipt';
+
+function serializePublicOrder(order: {
+  id: string;
+  customerName: string;
+  phone: string;
+  email: string | null;
+  province: string;
+  district: string;
+  address: string;
+  landmark: string | null;
+  notes: string | null;
+  isInsideValley: boolean;
+  orderSource: string;
+  status: string;
+  paymentMethod: string;
+  paymentReference: string | null;
+  paymentProofUrl: string | null;
+  paymentVerificationStatus: string;
+  subtotal: Prisma.Decimal | number;
+  deliveryFee: Prisma.Decimal | number;
+  taxAmount: Prisma.Decimal | number;
+  couponCode: string | null;
+  couponDiscount: Prisma.Decimal | number | null;
+  refundAmount: Prisma.Decimal | number | null;
+  total: Prisma.Decimal | number;
+  createdAt: Date;
+  updatedAt: Date;
+  items: Array<{
+    id: string;
+    productId: string;
+    quantity: number;
+    price: Prisma.Decimal | number;
+    variantLabel: string | null;
+    product: { name: string };
+  }>;
+}) {
+  return {
+    id: order.id,
+    customerName: order.customerName,
+    phone: order.phone,
+    email: order.email,
+    province: order.province,
+    district: order.district,
+    address: order.address,
+    landmark: order.landmark,
+    notes: order.notes,
+    isInsideValley: order.isInsideValley,
+    orderSource: order.orderSource,
+    status: order.status,
+    paymentMethod: order.paymentMethod,
+    paymentReference: order.paymentReference,
+    paymentProofUrl: order.paymentProofUrl,
+    paymentVerificationStatus: order.paymentVerificationStatus,
+    subtotal: decimalToNumber(order.subtotal),
+    deliveryFee: decimalToNumber(order.deliveryFee),
+    taxAmount: decimalToNumber(order.taxAmount),
+    couponCode: order.couponCode,
+    couponDiscount: decimalToNumberOrNull(order.couponDiscount),
+    refundAmount: decimalToNumberOrNull(order.refundAmount),
+    total: decimalToNumber(order.total),
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    items: order.items.map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      quantity: item.quantity,
+      variantLabel: item.variantLabel,
+      price: decimalToNumber(item.price),
+      product: item.product,
+    })),
+  };
+}
+
+async function attachOrderReceiptCookie(res: NextResponse, orderId: string) {
+  try {
+    const cookieStore = await cookies();
+    const existingRaw = cookieStore.get(ORDER_RECEIPT_COOKIE)?.value;
+    let existingIds: string[] = [];
+    if (existingRaw) {
+      const payload = await decrypt(existingRaw).catch(() => null);
+      if (payload?.type === 'order_receipt' && Array.isArray(payload.orderIds)) {
+        existingIds = payload.orderIds.filter((id): id is string => typeof id === 'string');
+      }
+    }
+    const nextIds = Array.from(new Set([orderId, ...existingIds])).slice(0, 10);
+    const token = await encryptWithExpiration(
+      { type: 'order_receipt', orderIds: nextIds },
+      '7d'
+    );
+    res.cookies.set(ORDER_RECEIPT_COOKIE, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+    });
+  } catch {
+    // Non-fatal cookie failure should never block order response
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -111,10 +215,10 @@ export async function POST(req: Request) {
     }
 
     if (
-      data.province &&
-      data.province !== 'N/A' &&
-      data.district &&
-      data.district !== 'N/A' &&
+      !data.province ||
+      data.province === 'N/A' ||
+      !data.district ||
+      data.district === 'N/A' ||
       !isValidRegionArea(data.province, data.district)
     ) {
       return NextResponse.json(
@@ -122,6 +226,8 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    const effectiveIsInsideValley = isCoreUrbanArea(data.district);
 
     const userSession = await getUserSession().catch(() => null);
     const idempotencyKey =
@@ -152,27 +258,16 @@ export async function POST(req: Request) {
       if (existingOrder) {
         const ownsReplay =
           (userSession && existingOrder.userId === userSession.userId) ||
-          existingOrder.phone === normalizedPhone ||
-          (ip !== 'unknown' && existingOrder.ipAddress === ip);
+          existingOrder.phone === normalizedPhone;
         if (!ownsReplay) {
           return NextResponse.json(
             { error: 'Duplicate idempotency key for a different order.' },
             { status: 409 }
           );
         }
-        return NextResponse.json({
-          ...existingOrder,
-          subtotal: decimalToNumber(existingOrder.subtotal),
-          deliveryFee: decimalToNumber(existingOrder.deliveryFee),
-          taxAmount: decimalToNumber(existingOrder.taxAmount),
-          total: decimalToNumber(existingOrder.total),
-          refundAmount: decimalToNumberOrNull(existingOrder.refundAmount),
-          couponDiscount: decimalToNumberOrNull(existingOrder.couponDiscount),
-          items: existingOrder.items.map((item) => ({
-            ...item,
-            price: decimalToNumber(item.price),
-          })),
-        });
+        const replayRes = NextResponse.json(serializePublicOrder(existingOrder));
+        await attachOrderReceiptCookie(replayRes, existingOrder.id);
+        return replayRes;
       }
     }
 
@@ -260,16 +355,26 @@ export async function POST(req: Request) {
 
         let priceInsideValue = decimalToNumber(product.priceInside);
         let priceOutsideValue = decimalToNumber(product.priceOutside);
+        let resolvedVariantLabel = item.variantLabel;
 
-        if (item.variantLabel && Array.isArray(product.variants)) {
+        if (Array.isArray(product.variants)) {
           const variants = product.variants as unknown as VariantOption[];
           if (variants.length > 0) {
-            const matchedVariant = variants.find((v) => v?.name === item.variantLabel);
+            const matchedVariant = item.variantLabel
+              ? variants.find((v) => v?.name === item.variantLabel)
+              : variants.length === 1
+                ? variants[0]
+                : null;
             if (!matchedVariant) {
-              throw new OrderBusinessError(`Selected option "${item.variantLabel}" is no longer available for ${product.name}.`);
+              throw new OrderBusinessError(
+                item.variantLabel
+                  ? `Selected option "${item.variantLabel}" is no longer available for ${product.name}.`
+                  : `Please select a product option for ${product.name}.`
+              );
             }
+            resolvedVariantLabel = matchedVariant.name;
             if (typeof matchedVariant.stock === 'number' && matchedVariant.stock < item.quantity) {
-              throw new OrderBusinessError(`Insufficient stock for ${product.name} (${item.variantLabel}).`);
+              throw new OrderBusinessError(`Insufficient stock for ${product.name} (${matchedVariant.name}).`);
             }
             if (typeof matchedVariant.priceInside === 'number' && matchedVariant.priceInside > 0) {
               priceInsideValue = matchedVariant.priceInside;
@@ -283,7 +388,7 @@ export async function POST(req: Request) {
           }
         }
 
-        const basePrice = data.isInsideValley ? priceInsideValue : priceOutsideValue;
+        const basePrice = effectiveIsInsideValley ? priceInsideValue : priceOutsideValue;
         const unitPrice = calculateDiscountedPrice(basePrice, product, config);
         const lineTotal = Math.round(unitPrice * item.quantity * 100) / 100;
         subtotal = Math.round((subtotal + lineTotal) * 100) / 100;
@@ -292,7 +397,7 @@ export async function POST(req: Request) {
           productId: item.productId,
           quantity: item.quantity,
           price: unitPrice,
-          variantLabel: item.variantLabel,
+          variantLabel: resolvedVariantLabel,
         });
         lineEligibilityMeta.push({
           productId: item.productId,
@@ -333,10 +438,10 @@ export async function POST(req: Request) {
         }
 
         let eligibleSubtotal = subtotal;
-        if (
-          !coupon.appliesToAll &&
-          (coupon.productIds.length > 0 || coupon.categoryIds.length > 0)
-        ) {
+        if (!coupon.appliesToAll) {
+          if (coupon.productIds.length === 0 && coupon.categoryIds.length === 0) {
+            throw new OrderBusinessError('Coupon does not apply to items in cart');
+          }
           const matchingLines = lineEligibilityMeta.filter(
             (line) =>
               coupon.productIds.includes(line.productId) ||
@@ -361,6 +466,7 @@ export async function POST(req: Request) {
         couponDiscountAmount = Math.min(eligibleSubtotal, couponDiscountAmount);
 
         if (coupon.perUserLimit !== null && coupon.perUserLimit > 0) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`coupon_user:${coupon.id}:${normalizedPhone}:${userSession?.userId || ''}`}))`;
           const priorUses = await tx.order.count({
             where: {
               couponId: coupon.id,
@@ -403,7 +509,7 @@ export async function POST(req: Request) {
       );
       let deliveryCharge = 0;
       if (discountedSubtotal < config.freeDeliveryThreshold) {
-        deliveryCharge = data.isInsideValley
+        deliveryCharge = effectiveIsInsideValley
           ? config.deliveryChargeInside
           : config.deliveryChargeOutside;
       }
@@ -437,38 +543,7 @@ export async function POST(req: Request) {
         note: string;
       }> = [];
 
-      for (const productId of sortedProductIds) {
-        const qty = productQtyTotals.get(productId) || 0;
-        const rows = await tx.$queryRaw<Array<{ stock: number }>>`
-          UPDATE "Product"
-          SET "stock" = "stock" - ${qty},
-              "totalOrdersCount" = "totalOrdersCount" + ${qty},
-              "updatedAt" = NOW()
-          WHERE "id" = ${productId}
-            AND "isActive" = true
-            AND "isArchived" = false
-            AND "isDraft" = false
-            AND "isDeleted" = false
-            AND "stock" >= ${qty}
-          RETURNING "stock"
-        `;
-
-        if (!rows || rows.length === 0) {
-          const p = productMap.get(productId);
-          throw new OrderBusinessError(`Insufficient stock for: ${p?.name ?? productId}`);
-        }
-
-        const newStock = rows[0].stock;
-        inventoryMovements.push({
-          productId,
-          delta: -qty,
-          previousStock: newStock + qty,
-          newStock,
-          note: `Order checkout (${data.orderSource})`,
-        });
-      }
-
-      // Deterministic bundle component stock decrement
+      // Single deterministically sorted lock + decrement pass across main & bundle items (prevents deadlocks + updates variant stock)
       const bundleDeductions = new Map<string, number>();
       for (const item of consolidatedItems) {
         const product = productMap.get(item.productId);
@@ -481,29 +556,104 @@ export async function POST(req: Request) {
         }
       }
 
-      for (const bundleItemId of Array.from(bundleDeductions.keys()).sort()) {
-        const qty = bundleDeductions.get(bundleItemId) || 0;
-        const rows = await tx.$queryRaw<Array<{ stock: number }>>`
-          UPDATE "Product"
-          SET "stock" = "stock" - ${qty},
-              "updatedAt" = NOW()
-          WHERE "id" = ${bundleItemId}
-            AND "isArchived" = false
-            AND "isDeleted" = false
-            AND "stock" >= ${qty}
-          RETURNING "stock"
+      const variantQtyByProduct = new Map<string, Map<string, number>>();
+      for (const orderItem of orderItemsData) {
+        if (!orderItem.variantLabel) continue;
+        let vMap = variantQtyByProduct.get(orderItem.productId);
+        if (!vMap) {
+          vMap = new Map<string, number>();
+          variantQtyByProduct.set(orderItem.productId, vMap);
+        }
+        vMap.set(orderItem.variantLabel, (vMap.get(orderItem.variantLabel) || 0) + orderItem.quantity);
+      }
+
+      const allStockIds = Array.from(
+        new Set([...sortedProductIds, ...Array.from(bundleDeductions.keys())])
+      ).sort();
+
+      for (const stockProductId of allStockIds) {
+        const mainQty = productQtyTotals.get(stockProductId) || 0;
+        const bundleQty = bundleDeductions.get(stockProductId) || 0;
+        const totalQty = mainQty + bundleQty;
+        if (totalQty <= 0) continue;
+
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            name: string;
+            stock: number;
+            isActive: boolean;
+            isArchived: boolean;
+            isDraft: boolean;
+            isDeleted: boolean;
+            variants: Prisma.JsonValue | null;
+          }>
+        >`
+          SELECT "id", "name", "stock", "isActive", "isArchived", "isDraft", "isDeleted", "variants"
+          FROM "Product"
+          WHERE "id" = ${stockProductId}
+          FOR UPDATE
         `;
-        if (!rows || rows.length === 0) {
+
+        const locked = lockedRows[0];
+        if (
+          !locked ||
+          locked.isArchived ||
+          locked.isDeleted ||
+          (mainQty > 0 && (!locked.isActive || locked.isDraft)) ||
+          locked.stock < totalQty
+        ) {
+          if (mainQty > 0) {
+            throw new OrderBusinessError(`Insufficient stock for: ${locked?.name ?? stockProductId}`);
+          }
           throw new OrderBusinessError('Insufficient stock for bundled item');
         }
-        const newStock = rows[0].stock;
-        inventoryMovements.push({
-          productId: bundleItemId,
-          delta: -qty,
-          previousStock: newStock + qty,
-          newStock,
-          note: 'Bundle component deduction from checkout',
+
+        let nextVariants: Prisma.InputJsonValue | undefined;
+        const vDemands = variantQtyByProduct.get(stockProductId);
+        if (vDemands && Array.isArray(locked.variants)) {
+          const updatedVariants = (locked.variants as unknown as VariantOption[]).map((v) => {
+            if (!v || typeof v !== 'object') return v;
+            const need = vDemands.get(v.name) || 0;
+            if (need > 0 && typeof v.stock === 'number') {
+              if (v.stock < need) {
+                throw new OrderBusinessError(`Insufficient stock for ${locked.name} (${v.name}).`);
+              }
+              return { ...v, stock: v.stock - need };
+            }
+            return v;
+          });
+          nextVariants = updatedVariants as unknown as Prisma.InputJsonValue;
+        }
+
+        await tx.product.update({
+          where: { id: stockProductId },
+          data: {
+            stock: locked.stock - totalQty,
+            ...(mainQty > 0 ? { totalOrdersCount: { increment: mainQty } } : {}),
+            ...(nextVariants !== undefined ? { variants: nextVariants } : {}),
+          },
         });
+
+        const newStock = locked.stock - totalQty;
+        if (mainQty > 0) {
+          inventoryMovements.push({
+            productId: stockProductId,
+            delta: -mainQty,
+            previousStock: locked.stock,
+            newStock: locked.stock - mainQty,
+            note: `Order checkout (${data.orderSource})`,
+          });
+        }
+        if (bundleQty > 0) {
+          inventoryMovements.push({
+            productId: stockProductId,
+            delta: -bundleQty,
+            previousStock: locked.stock - mainQty,
+            newStock,
+            note: 'Bundle component deduction from checkout',
+          });
+        }
       }
 
       const createdOrder = await tx.order.create({
@@ -516,7 +666,7 @@ export async function POST(req: Request) {
           address: data.address,
           landmark: data.landmark,
           notes: data.notes,
-          isInsideValley: data.isInsideValley,
+          isInsideValley: effectiveIsInsideValley,
           orderSource: data.orderSource,
           paymentMethod: data.paymentMethod,
           paymentReference: data.paymentReference || null,
@@ -566,19 +716,7 @@ export async function POST(req: Request) {
       return createdOrder;
     });
 
-    const serializedOrder = {
-      ...order,
-      subtotal: decimalToNumber(order.subtotal),
-      deliveryFee: decimalToNumber(order.deliveryFee),
-      taxAmount: decimalToNumber(order.taxAmount),
-      total: decimalToNumber(order.total),
-      refundAmount: decimalToNumberOrNull(order.refundAmount),
-      couponDiscount: decimalToNumberOrNull(order.couponDiscount),
-      items: order.items.map((item) => ({
-        ...item,
-        price: decimalToNumber(item.price),
-      })),
-    };
+    const serializedOrder = serializePublicOrder(order);
 
     sendOrderNotificationEmail(serializedOrder).catch((err: unknown) =>
       logger.error('Async email error', err)
@@ -593,9 +731,17 @@ export async function POST(req: Request) {
       // Ignore outside request store context
     }
 
-    return NextResponse.json(serializedOrder);
+    const res = NextResponse.json(serializedOrder);
+    await attachOrderReceiptCookie(res, serializedOrder.id);
+    return res;
   } catch (error) {
     logger.error('Order creation failed', error);
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json(
+        { error: 'Duplicate order submission detected. Please check your order history.' },
+        { status: 409 }
+      );
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         {

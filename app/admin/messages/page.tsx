@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import AdminMessagesClient from './AdminMessagesClient';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +9,7 @@ export default async function AdminMessagesPage({
 }: {
   searchParams: Promise<{ search?: string; subject?: string; status?: string; page?: string }>;
 }) {
+  await requireAdminPage();
   const params = await searchParams;
   const search = (params.search || '').trim();
   const subject = params.subject || 'ALL';

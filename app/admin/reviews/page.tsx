@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import AdminReviewsClient from './AdminReviewsClient';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +9,7 @@ export default async function AdminReviews({
 }: {
   searchParams: Promise<{ search?: string; filter?: string; page?: string }>;
 }) {
+  await requireAdminPage();
   const params = await searchParams;
   const search = (params.search || '').trim();
   const filter = (params.filter || 'ALL') as 'ALL' | 'PENDING' | 'HIDDEN';

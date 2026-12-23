@@ -150,6 +150,8 @@ model Product {
   @@index([expiryDate])
   @@index([updatedAt])
   @@index([name])
+  @@index([isDeleted, createdAt])
+  @@index([priceInside])
 }
 
 model User {
@@ -279,6 +281,8 @@ model Order {
   @@index([paymentReceived, createdAt])
   @@index([paymentVerificationStatus, createdAt])
   @@index([isInsideValley, createdAt])
+  @@index([userId, createdAt])
+  @@index([total, createdAt])
 }
 
 model OrderItem {
@@ -291,6 +295,9 @@ model OrderItem {
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 model InventoryLog {
@@ -380,14 +387,14 @@ model Coupon {
   code          String       @unique
   description   String?
   discountType  DiscountType
-  discountValue Int
+  discountValue Float
 
   // Restrictions
   appliesToAll   Boolean  @default(true)
   productIds     String[]
   categoryIds    String[]
-  minOrderAmount Int?
-  maxDiscountCap Int?
+  minOrderAmount Float?
+  maxDiscountCap Float?
 
   // Usage tracking
   usageLimit   Int?
@@ -435,10 +442,10 @@ model SiteConfig {
   faviconUrl String?
 
   // Delivery
-  deliveryChargeInside     Int     @default(0)
-  deliveryChargeOutside    Int     @default(150)
-  freeDeliveryThreshold    Int     @default(5000)
-  codFee                   Int     @default(0)
+  deliveryChargeInside     Float   @default(0)
+  deliveryChargeOutside    Float   @default(150)
+  freeDeliveryThreshold    Float   @default(5000)
+  codFee                   Float   @default(0)
   expressDeliveryEnabled   Boolean @default(false)
   estimatedDeliveryInside  String  @default("1-2 days")
   estimatedDeliveryOutside String  @default("3-5 days")
@@ -530,6 +537,8 @@ model BlockedCustomer {
   phone     String   @unique
   reason    String
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model LoginAttempt {

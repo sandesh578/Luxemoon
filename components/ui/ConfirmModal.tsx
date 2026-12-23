@@ -42,6 +42,7 @@ export function ConfirmModal({
                 )}
                 <div className="flex justify-end gap-3 pt-2">
                     <button
+                        type="button"
                         onClick={onCancel}
                         disabled={isLoading}
                         className="px-4 py-2 text-sm font-medium text-stone-600 bg-stone-100 rounded-lg hover:bg-stone-200 transition-colors disabled:opacity-50"
@@ -49,6 +50,7 @@ export function ConfirmModal({
                         {cancelLabel}
                     </button>
                     <button
+                        type="button"
                         onClick={onConfirm}
                         disabled={isLoading}
                         className={`px-4 py-2 text-sm font-bold text-white rounded-lg transition-colors disabled:opacity-50 ${variant === 'danger'

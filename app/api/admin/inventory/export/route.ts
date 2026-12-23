@@ -13,9 +13,20 @@ export async function GET(req: Request) {
     await verifyAdmin();
     const { searchParams } = new URL(req.url);
     const reason = (searchParams.get('reason') || '').trim();
+    const q = (searchParams.get('q') || '').trim();
 
     const where = {
       ...(reason && reason !== 'ALL' ? { reason } : {}),
+      ...(q
+        ? {
+            OR: [
+              { product: { name: { contains: q, mode: 'insensitive' as const } } },
+              { product: { sku: { contains: q, mode: 'insensitive' as const } } },
+              { note: { contains: q, mode: 'insensitive' as const } },
+              { actorEmail: { contains: q, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
     };
 
     const encoder = new TextEncoder();

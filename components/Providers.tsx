@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { DEFAULT_LOCALE, type Locale, LOCALE_COOKIE_NAME, isLocale, translate } from '@/lib/i18n';
 import { calculateDiscountedPrice } from '@/lib/settings';
 import { SESSION_CHANGED_EVENT, readCachedSession, type SessionState } from '@/lib/session-client';
@@ -152,6 +152,13 @@ export const Providers = ({
   const [hydrated, setHydrated] = useState(false);
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const hasFreshSettingsRef = useRef(false);
+  const wishlistIdsRef = useRef<string[]>([]);
+  const prevAuthRef = useRef(false);
+
+  useEffect(() => {
+    wishlistIdsRef.current = wishlistIds;
+  }, [wishlistIds]);
 
   useEffect(() => {
     const saved = localStorage.getItem('lm_cart');
@@ -198,6 +205,7 @@ export const Providers = ({
       .then((res) => (res.ok ? res.json() : null))
       .then((fresh) => {
         if (fresh && typeof fresh === 'object' && fresh.storeName) {
+          hasFreshSettingsRef.current = true;
           setLiveConfig((prev) => ({
             ...prev,
             ...fresh,
@@ -211,30 +219,75 @@ export const Providers = ({
   }, []);
 
   useEffect(() => {
-    setLiveConfig(config);
+    setLiveConfig((prev) =>
+      hasFreshSettingsRef.current
+        ? {
+            ...prev,
+            noticeBarText: config.noticeBarText,
+            noticeBarEnabled: config.noticeBarEnabled,
+            noticeBarStill: config.noticeBarStill,
+          }
+        : config
+    );
   }, [config]);
 
   useEffect(() => {
     const onSessionChange = (ev: Event) => {
       const detail = (ev as CustomEvent<SessionState>).detail;
-      setIsAuthenticated(Boolean(detail?.authenticated));
+      const nextAuth = Boolean(detail?.authenticated);
+      if (prevAuthRef.current && !nextAuth) {
+        setWishlistIds([]);
+        try {
+          localStorage.removeItem('lm_wishlist');
+        } catch {
+          // Ignore storage error
+        }
+      }
+      prevAuthRef.current = nextAuth;
+      setIsAuthenticated(nextAuth);
     };
     window.addEventListener(SESSION_CHANGED_EVENT, onSessionChange);
     return () => window.removeEventListener(SESSION_CHANGED_EVENT, onSessionChange);
   }, []);
 
-  // Sync wishlist with server when authenticated
+  // Sync wishlist with server when authenticated (persisting guest items first)
   useEffect(() => {
+    prevAuthRef.current = isAuthenticated;
     if (!isAuthenticated) return;
-    fetch('/api/user/wishlist')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && Array.isArray(data.items)) {
-          const serverIds = data.items.map((i: { productId: string }) => i.productId);
-          setWishlistIds((prev) => Array.from(new Set([...serverIds, ...prev])));
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await fetch('/api/user/wishlist');
+        const data = res.ok ? await res.json() : null;
+        if (cancelled || !data || !Array.isArray(data.items)) return;
+
+        const serverIds: string[] = data.items.map((i: { productId: string }) => i.productId);
+        const guestOnly = wishlistIdsRef.current.filter((id) => !serverIds.includes(id));
+
+        if (guestOnly.length > 0) {
+          await Promise.all(
+            guestOnly.map((productId) =>
+              fetch('/api/user/wishlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ productId }),
+              }).catch(() => null)
+            )
+          );
         }
-      })
-      .catch(() => {});
+
+        if (!cancelled) {
+          setWishlistIds(Array.from(new Set([...serverIds, ...guestOnly])));
+        }
+      } catch {
+        // Ignore transient sync failures
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isAuthenticated]);
 
   useEffect(() => {
@@ -281,12 +334,18 @@ export const Providers = ({
     const maxStock = Math.max(0, Number(product.stock) || 0);
     if (maxStock <= 0) return;
 
+    const rawPriceSource = product as Product & {
+      basePriceInside?: number;
+      basePriceOutside?: number;
+    };
+
     const sanitizedProduct = {
       ...product,
       lineKey: key,
-      priceInside: Number(product.priceInside) || 0,
-      priceOutside: Number(product.priceOutside) || 0,
+      priceInside: Number(rawPriceSource.basePriceInside ?? product.priceInside) || 0,
+      priceOutside: Number(rawPriceSource.basePriceOutside ?? product.priceOutside) || 0,
       originalPrice: product.originalPrice ? Number(product.originalPrice) || null : null,
+      stock: maxStock,
     };
 
     setItems((prev) => {
@@ -294,7 +353,9 @@ export const Providers = ({
       if (existing) {
         const clampedQty = Math.min(maxStock, existing.quantity + Math.max(1, quantity));
         return prev.map((item) =>
-          (item.lineKey || item.id) === key ? { ...item, quantity: clampedQty } : item
+          (item.lineKey || item.id) === key
+            ? { ...sanitizedProduct, quantity: clampedQty }
+            : item
         );
       }
       return [...prev, { ...sanitizedProduct, quantity: Math.min(maxStock, Math.max(1, quantity)) }];
@@ -304,7 +365,7 @@ export const Providers = ({
 
   const removeFromCart = useCallback((productIdOrKey: string) => {
     setItems((prev) =>
-      prev.filter((item) => item.lineKey !== productIdOrKey && item.id !== productIdOrKey)
+      prev.filter((item) => (item.lineKey ? item.lineKey !== productIdOrKey : item.id !== productIdOrKey))
     );
   }, []);
 
@@ -312,7 +373,8 @@ export const Providers = ({
     if (qty < 1) return;
     setItems((prev) =>
       prev.map((item) => {
-        if (item.lineKey !== productIdOrKey && item.id !== productIdOrKey) return item;
+        const matches = item.lineKey ? item.lineKey === productIdOrKey : item.id === productIdOrKey;
+        if (!matches) return item;
         const maxStock = Math.max(1, Number(item.stock) || 1);
         return { ...item, quantity: Math.min(maxStock, qty) };
       })
@@ -328,9 +390,9 @@ export const Providers = ({
 
   const toggleWishlist = useCallback(
     async (productId: string) => {
-      const currentlyIn = wishlistIds.includes(productId);
+      const currentlyIn = wishlistIdsRef.current.includes(productId);
       setWishlistIds((prev) =>
-        currentlyIn ? prev.filter((id) => id !== productId) : [...prev, productId]
+        prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
       );
 
       if (isAuthenticated) {
@@ -351,7 +413,7 @@ export const Providers = ({
         }
       }
     },
-    [wishlistIds, isAuthenticated]
+    [isAuthenticated]
   );
 
   const cartTotal = useMemo(() => {

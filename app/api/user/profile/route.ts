@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getUserSession, setUserSession } from '@/lib/auth';
+import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
 
 const UpdateProfileSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100).optional(),
@@ -39,13 +40,27 @@ export async function PUT(request: Request) {
       );
     }
 
+    let phoneUpdate: { phone?: string | null } = {};
+    if (parsed.data.phone !== undefined) {
+      if (parsed.data.phone && parsed.data.phone.trim().length > 0) {
+        const candidate = normalizeNepalPhone(parsed.data.phone);
+        if (!isValidNepalMobile(candidate)) {
+          return NextResponse.json(
+            { error: 'Please enter a valid 10-digit Nepal mobile number (e.g. 98XXXXXXXX).' },
+            { status: 400 }
+          );
+        }
+        phoneUpdate = { phone: candidate };
+      } else {
+        phoneUpdate = { phone: null };
+      }
+    }
+
     const user = await prisma.user.update({
       where: { id: session.userId },
       data: {
         ...(parsed.data.name !== undefined && { name: parsed.data.name }),
-        ...(parsed.data.phone !== undefined && {
-          phone: parsed.data.phone && parsed.data.phone.length > 0 ? parsed.data.phone : null,
-        }),
+        ...phoneUpdate,
       },
       select: { id: true, name: true, email: true, phone: true },
     });

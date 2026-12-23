@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { Resend } from 'resend';
 import { encryptWithExpiration } from '@/lib/auth-edge';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
+import { logger } from '@/lib/logger';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'no-reply@luxemoonbeauty.com';
 
     const resend = new Resend(resendKey);
-    await resend.emails.send({
+    const { error } = await resend.emails.send({
       from: `Luxe Moon <${fromEmail}>`,
       to: [user.email],
       subject: 'Reset your Luxe Moon password',
@@ -82,6 +83,9 @@ export async function POST(request: Request) {
         </div>
       `,
     });
+    if (error) {
+      logger.warn('Password reset email delivery failed', { userId: user.id, error: error.message });
+    }
 
     return NextResponse.json({ success: true });
   } catch {

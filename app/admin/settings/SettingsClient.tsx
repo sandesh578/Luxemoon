@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { updateSiteConfig } from '../actions';
@@ -34,6 +34,14 @@ const TABS = [
   { id: 'notifications', label: 'Notifications' },
 ];
 
+const toDateTimeLocal = (value: unknown): string => {
+  if (!value) return '';
+  const d = new Date(String(value));
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 export default function SettingsClient({ initialData }: { initialData: Record<string, unknown> }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -46,16 +54,28 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
   // Track which tabs have been visited so their content stays mounted (avoids RichTextEditor re-init)
   const visitedTabs = useRef<Set<string>>(new Set(['brand']));
 
+  useEffect(() => {
+    setFormData({
+      ...initialData,
+      whatsappTemplates: resolveWhatsAppTemplates(initialData.whatsappTemplates),
+    });
+  }, [initialData]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    const result = await updateSiteConfig(formData);
-    setSaving(false);
-    if (result.success) {
-      toast.success('Settings saved successfully');
-      router.refresh();
-    } else {
+    try {
+      const result = await updateSiteConfig(formData);
+      if (result.success) {
+        toast.success('Settings saved successfully');
+        router.refresh();
+      } else {
+        toast.error('error' in result && result.error ? String(result.error) : 'Failed to save settings');
+      }
+    } catch {
       toast.error('Failed to save settings');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -379,11 +399,25 @@ export default function SettingsClient({ initialData }: { initialData: Record<st
                 <NumberField label="Discount (%)" value={Number(formData.globalDiscountPercent ?? 0)} onChange={v => set('globalDiscountPercent', v)} />
                 <div>
                   <label className="block text-sm font-bold text-stone-600 mb-1">Start Date</label>
-                  <input type="datetime-local" className="w-full p-2 border rounded-lg" value={formData.globalDiscountStart ? String(formData.globalDiscountStart).slice(0, 16) : ''} onChange={e => set('globalDiscountStart', e.target.value || null)} />
+                  <input
+                    type="datetime-local"
+                    className="w-full p-2 border rounded-lg"
+                    value={toDateTimeLocal(formData.globalDiscountStart)}
+                    onChange={(e) =>
+                      set('globalDiscountStart', e.target.value ? new Date(e.target.value).toISOString() : null)
+                    }
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-stone-600 mb-1">End Date</label>
-                  <input type="datetime-local" className="w-full p-2 border rounded-lg" value={formData.globalDiscountEnd ? String(formData.globalDiscountEnd).slice(0, 16) : ''} onChange={e => set('globalDiscountEnd', e.target.value || null)} />
+                  <input
+                    type="datetime-local"
+                    className="w-full p-2 border rounded-lg"
+                    value={toDateTimeLocal(formData.globalDiscountEnd)}
+                    onChange={(e) =>
+                      set('globalDiscountEnd', e.target.value ? new Date(e.target.value).toISOString() : null)
+                    }
+                  />
                 </div>
               </div>
               <p className="text-xs text-stone-400 mt-1">Applied on top of product-level discounts. Leave dates empty for always-active.</p>

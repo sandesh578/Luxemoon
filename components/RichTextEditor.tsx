@@ -35,9 +35,9 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
         },
     });
 
-    // Effect to handle external content changes (e.g. initial load vs edit mode)
+    // Sync external content only when editor is not actively focused (prevents cursor reset during typing)
     useEffect(() => {
-        if (editor && content !== editor.getHTML()) {
+        if (editor && !editor.isFocused && content !== editor.getHTML()) {
             editor.commands.setContent(content);
         }
     }, [content, editor]);
@@ -48,16 +48,21 @@ export function RichTextEditor({ content, onChange, placeholder }: RichTextEdito
 
     const setLink = () => {
         const previousUrl = editor.getAttributes('link').href;
-        const url = window.prompt('URL', previousUrl);
+        const url = window.prompt('URL (https://... or /path)', previousUrl);
 
         if (url === null) return;
 
-        if (url === '') {
+        const trimmed = url.trim();
+        if (trimmed === '') {
             editor.chain().focus().extendMarkRange('link').unsetLink().run();
             return;
         }
 
-        editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+        if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith('/')) {
+            return;
+        }
+
+        editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run();
     };
 
     return (

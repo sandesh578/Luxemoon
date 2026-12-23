@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { ShieldCheck, Download, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { formatNepalDateTime } from '@/lib/nepal-time';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,7 @@ export default async function AdminAuditPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  await requireAdminPage();
   const sp = await searchParams;
   const page = Math.max(1, Number.parseInt(sp.page || '1', 10) || 1);
   const q = (sp.q || '').trim();

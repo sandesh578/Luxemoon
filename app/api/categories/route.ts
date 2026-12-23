@@ -39,7 +39,9 @@ export async function GET(req: Request) {
           _count: { select: { products: true } },
         },
       });
-      return NextResponse.json(categories);
+      return NextResponse.json(categories, {
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
     }
 
     const categories = await getCachedPublicCategories();

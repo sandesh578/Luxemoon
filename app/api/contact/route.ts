@@ -1,30 +1,28 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
-import { headers } from 'next/headers';
 import { getSiteConfig } from '@/lib/settings-server';
 import { logger } from '@/lib/logger';
+import { getClientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
 // Zod validation for the contact form
 const ContactSchema = z.object({
-    name: z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
-    email: z.string().email('Invalid email address').optional().or(z.literal('')),
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
+    email: z.string().trim().email('Invalid email address').optional().or(z.literal('')),
     // Validates phone numbers (standard 7-15 digits, allowing optional + prefix)
-    phone: z.string().regex(/^(?:\+?\d{1,4}[- \s]?)?(\d{7,15})$/, 'Must be a valid phone number'),
+    phone: z.string().trim().regex(/^(?:\+?\d{1,4}[- \s]?)?(\d{7,15})$/, 'Must be a valid phone number'),
     subject: z.enum(['Order Issue', 'Product Query', 'Collaboration', 'Other'], {
         errorMap: () => ({ message: 'Please select a valid subject' })
     }),
-    message: z.string().min(10, 'Message must be at least 10 characters').max(2000, 'Message is too long')
+    message: z.string().trim().min(10, 'Message must be at least 10 characters').max(2000, 'Message is too long')
 });
 
 export async function POST(req: Request) {
     try {
         const body = await req.json();
-        const headersList = await headers();
-        const forwardedFor = headersList.get('x-forwarded-for');
-        const ip = forwardedFor ? forwardedFor.split(',')[0].trim() : 'unknown';
+        const ip = getClientIp(req);
 
         // 1. Rate Limiting: Limit 5 submissions per IP per hour
         const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);

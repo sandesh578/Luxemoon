@@ -66,11 +66,25 @@ interface OrderItem {
     stock: number;
     priceInside: number;
     priceOutside: number;
+    discountPercent?: number;
+    discountFixed?: number | null;
+    discountStart?: string | null;
+    discountEnd?: string | null;
+    variants?: Array<{ name: string; stock?: number; priceInside?: number; priceOutside?: number }> | null;
     isActive: boolean;
     isArchived: boolean;
     isDeleted: boolean;
     isDraft: boolean;
   };
+}
+
+function escapeHtml(str: unknown): string {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 interface Order {
@@ -154,13 +168,19 @@ export default function AccountPage() {
 
   const fetchProfile = useCallback(async () => {
     const res = await fetch('/api/user/profile');
+    if (res.status === 401) {
+      clearCachedSession();
+      emitSessionChanged({ authenticated: false });
+      router.replace('/login?redirect=/account');
+      return;
+    }
     if (res.ok) {
       const data = await res.json();
       setProfile(data);
       setEditName(data.name);
       setEditPhone(data.phone || '');
     }
-  }, []);
+  }, [router]);
 
   const fetchAddresses = useCallback(async () => {
     const res = await fetch('/api/user/addresses');
@@ -198,23 +218,37 @@ export default function AccountPage() {
     router.replace(tab === 'profile' ? '/account' : `/account?tab=${tab}`, { scroll: false });
   };
 
+  const [profileErr, setProfileErr] = useState(false);
+
   const handleProfileSave = async () => {
     setProfileSaving(true);
     setProfileMsg('');
-    const res = await fetch('/api/user/profile', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: editName, phone: editPhone || null }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setProfile((prev) => (prev ? { ...prev, ...data } : prev));
-      setProfileMsg('Profile updated successfully');
-    } else {
-      setProfileMsg('Failed to update profile');
+    setProfileErr(false);
+    try {
+      const res = await fetch('/api/user/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: editName, phone: editPhone || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setProfile((prev) => (prev ? { ...prev, ...data } : prev));
+        setProfileMsg('Profile updated successfully');
+        emitSessionChanged({
+          authenticated: true,
+          user: { userId: data.id, email: data.email, name: data.name },
+        });
+      } else {
+        setProfileErr(true);
+        setProfileMsg(data.error || 'Failed to update profile');
+      }
+    } catch {
+      setProfileErr(true);
+      setProfileMsg('Network error. Please try again.');
+    } finally {
+      setProfileSaving(false);
+      setTimeout(() => setProfileMsg(''), 3500);
     }
-    setProfileSaving(false);
-    setTimeout(() => setProfileMsg(''), 3000);
   };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
@@ -230,7 +264,7 @@ export default function AccountPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(data.error || 'Failed to update password');
         return;
@@ -238,6 +272,8 @@ export default function AccountPage() {
       setCurrentPassword('');
       setNewPassword('');
       toast.success('Password updated cleanly');
+    } catch {
+      toast.error('Network error while updating password.');
     } finally {
       setPasswordSaving(false);
     }
@@ -252,13 +288,15 @@ export default function AccountPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: 'Cancelled by customer from account dashboard' }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(data.error || 'Unable to cancel order');
         return;
       }
       toast.success('Order cancelled');
       await fetchOrders(ordersPage);
+    } catch {
+      toast.error('Network error while cancelling order.');
     } finally {
       setCancellingId(null);
     }
@@ -269,22 +307,44 @@ export default function AccountPage() {
     for (const item of order.items) {
       const p = item.product;
       if (!p || !p.isActive || p.isArchived || p.isDeleted || p.isDraft || p.stock <= 0) continue;
+      const matchedVariant =
+        item.variantLabel && Array.isArray(p.variants)
+          ? p.variants.find((v) => v?.name === item.variantLabel)
+          : null;
+      const effectiveStock =
+        typeof matchedVariant?.stock === 'number'
+          ? Math.min(p.stock, Math.max(0, matchedVariant.stock))
+          : p.stock;
+      if (effectiveStock <= 0) continue;
+      const priceInside =
+        typeof matchedVariant?.priceInside === 'number' && matchedVariant.priceInside > 0
+          ? matchedVariant.priceInside
+          : Number(p.priceInside) || item.price;
+      const priceOutside =
+        typeof matchedVariant?.priceOutside === 'number' && matchedVariant.priceOutside > 0
+          ? matchedVariant.priceOutside
+          : Number(p.priceOutside) || item.price;
+
       addToCart(
         {
           id: p.id,
           slug: p.slug,
           name: p.name,
           description: '',
-          priceInside: Number(p.priceInside) || item.price,
-          priceOutside: Number(p.priceOutside) || item.price,
+          priceInside,
+          priceOutside,
           originalPrice: null,
-          stock: p.stock,
+          discountPercent: p.discountPercent,
+          discountFixed: p.discountFixed,
+          discountStart: p.discountStart,
+          discountEnd: p.discountEnd,
+          stock: effectiveStock,
           images: p.images || [],
           features: [],
           category: 'Haircare',
           variantLabel: item.variantLabel || null,
         },
-        Math.min(item.quantity, p.stock)
+        Math.min(item.quantity, effectiveStock)
       );
       added++;
     }
@@ -304,23 +364,23 @@ export default function AccountPage() {
     const itemsRows = order.items
       .map(
         (it) =>
-          `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;">${it.product.name}${it.variantLabel ? ` (${it.variantLabel})` : ''}</td><td style="text-align:center;border-bottom:1px solid #eee;">${it.quantity}</td><td style="text-align:right;border-bottom:1px solid #eee;">${formatPrice(it.price * it.quantity)}</td></tr>`
+          `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;">${escapeHtml(it.product.name)}${it.variantLabel ? ` (${escapeHtml(it.variantLabel)})` : ''}</td><td style="text-align:center;border-bottom:1px solid #eee;">${it.quantity}</td><td style="text-align:right;border-bottom:1px solid #eee;">${escapeHtml(formatPrice(it.price * it.quantity))}</td></tr>`
       )
       .join('');
     win.document.write(`
-      <html><head><title>Receipt #${order.id.slice(-8).toUpperCase()}</title></head>
+      <html><head><title>Receipt #${escapeHtml(order.id.slice(-8).toUpperCase())}</title></head>
       <body style="font-family:Arial,sans-serif;padding:28px;color:#1c1917;max-width:620px;margin:0 auto;">
-        <h1 style="margin:0;">${config.storeName}</h1>
-        <p style="color:#57534e;font-size:12px;">Order Receipt #${order.id.slice(-8).toUpperCase()} • ${new Date(order.createdAt).toLocaleDateString()}</p>
+        <h1 style="margin:0;">${escapeHtml(config.storeName)}</h1>
+        <p style="color:#57534e;font-size:12px;">Order Receipt #${escapeHtml(order.id.slice(-8).toUpperCase())} • ${escapeHtml(new Date(order.createdAt).toLocaleDateString())}</p>
         <hr/>
-        <p style="font-size:13px;"><strong>Customer:</strong> ${order.customerName} (${order.phone || ''})<br/>
-        <strong>Address:</strong> ${order.address || ''}, ${order.district || ''}, ${order.province || ''}<br/>
-        <strong>Status:</strong> ${order.status} | <strong>Payment:</strong> ${order.paymentMethod || 'COD'}</p>
+        <p style="font-size:13px;"><strong>Customer:</strong> ${escapeHtml(order.customerName)} (${escapeHtml(order.phone || '')})<br/>
+        <strong>Address:</strong> ${escapeHtml(order.address || '')}, ${escapeHtml(order.district || '')}, ${escapeHtml(order.province || '')}<br/>
+        <strong>Status:</strong> ${escapeHtml(order.status)} | <strong>Payment:</strong> ${escapeHtml(order.paymentMethod || 'COD')}</p>
         <table style="width:100%;border-collapse:collapse;font-size:13px;">
           <thead><tr><th style="text-align:left;">Item</th><th>Qty</th><th style="text-align:right;">Total</th></tr></thead>
           <tbody>${itemsRows}</tbody>
         </table>
-        <div style="text-align:right;margin-top:16px;font-size:16px;"><strong>Total Paid/Due: ${formatPrice(order.total)}</strong></div>
+        <div style="text-align:right;margin-top:16px;font-size:16px;"><strong>Total Paid/Due: ${escapeHtml(formatPrice(order.total))}</strong></div>
         <script>window.print();</script>
       </body></html>
     `);
@@ -328,10 +388,18 @@ export default function AccountPage() {
   };
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    clearCachedSession();
-    emitSessionChanged({ authenticated: false });
-    window.location.href = '/';
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      clearCachedSession();
+      try {
+        localStorage.removeItem('lm_wishlist');
+      } catch {
+        // Ignore storage errors
+      }
+      emitSessionChanged({ authenticated: false });
+      window.location.href = '/';
+    }
   };
 
   const openAddressModal = (addr?: Address) => {
@@ -363,37 +431,64 @@ export default function AccountPage() {
     setShowAddressModal(true);
   };
 
-  const handleAddressSave = async () => {
+  const handleAddressSave = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setAddressSaving(true);
     const method = editingAddress ? 'PUT' : 'POST';
     const body = editingAddress ? { id: editingAddress.id, ...addressForm } : addressForm;
-    const res = await fetch('/api/user/addresses', {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (res.ok) {
-      await fetchAddresses();
-      setShowAddressModal(false);
-    } else {
-      toast.error('Please fill all required address fields');
+    try {
+      const res = await fetch('/api/user/addresses', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        await fetchAddresses();
+        setShowAddressModal(false);
+        toast.success(editingAddress ? 'Address updated' : 'Address saved');
+      } else {
+        toast.error(data.error || 'Please fill all required address fields');
+      }
+    } catch {
+      toast.error('Network error while saving address');
+    } finally {
+      setAddressSaving(false);
     }
-    setAddressSaving(false);
   };
 
   const handleAddressDelete = async (id: string) => {
     if (!confirm('Delete this address?')) return;
-    await fetch(`/api/user/addresses?id=${id}`, { method: 'DELETE' });
-    await fetchAddresses();
+    try {
+      const res = await fetch(`/api/user/addresses?id=${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || 'Failed to delete address');
+        return;
+      }
+      await fetchAddresses();
+      toast.success('Address removed');
+    } catch {
+      toast.error('Network error while deleting address');
+    }
   };
 
   const handleSetDefault = async (id: string) => {
-    await fetch('/api/user/addresses', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, isDefault: true }),
-    });
-    await fetchAddresses();
+    try {
+      const res = await fetch('/api/user/addresses', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, isDefault: true }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || 'Failed to update default address');
+        return;
+      }
+      await fetchAddresses();
+    } catch {
+      toast.error('Network error while updating default address');
+    }
   };
 
   if (loading) {
@@ -519,7 +614,9 @@ export default function AccountPage() {
                       Save Changes
                     </button>
                     {profileMsg && (
-                      <span className="text-xs font-bold text-emerald-700">{profileMsg}</span>
+                      <span className={`text-xs font-bold ${profileErr ? 'text-rose-600' : 'text-emerald-700'}`}>
+                        {profileMsg}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -662,6 +759,7 @@ export default function AccountPage() {
                       {editingAddress ? 'Update Address' : 'New Delivery Address'}
                     </h3>
 
+                    <form onSubmit={handleAddressSave}>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="text-[10px] font-bold text-stone-500 uppercase block mb-1">
@@ -797,8 +895,7 @@ export default function AccountPage() {
                         Cancel
                       </button>
                       <button
-                        type="button"
-                        onClick={handleAddressSave}
+                        type="submit"
                         disabled={addressSaving}
                         className="px-6 py-2.5 rounded-full bg-stone-900 text-white text-sm font-bold flex items-center gap-2"
                       >
@@ -806,6 +903,7 @@ export default function AccountPage() {
                         {editingAddress ? 'Update Address' : 'Save Address'}
                       </button>
                     </div>
+                    </form>
                   </div>
                 </div>
               )}

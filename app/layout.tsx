@@ -172,10 +172,17 @@ export default async function RootLayout({
     ]),
   ]);
 
+  const toIsoOrNull = (val: Date | string | null | undefined): string | null => {
+    if (!val) return null;
+    if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val.toISOString();
+    const parsed = new Date(val);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  };
+
   const config = {
     ...rawConfig,
-    globalDiscountStart: rawConfig.globalDiscountStart?.toISOString() ?? null,
-    globalDiscountEnd: rawConfig.globalDiscountEnd?.toISOString() ?? null,
+    globalDiscountStart: toIsoOrNull(rawConfig.globalDiscountStart),
+    globalDiscountEnd: toIsoOrNull(rawConfig.globalDiscountEnd),
     noticeBarText: noticeBar.noticeBarText,
     noticeBarEnabled: noticeBar.noticeBarEnabled,
     noticeBarStill: noticeBar.noticeBarStill,

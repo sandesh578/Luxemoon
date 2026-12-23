@@ -6,6 +6,7 @@ import { formatCurrency, normalizeCurrencyCode } from '@/lib/currency';
 import { getSiteConfig } from '@/lib/settings-server';
 import { decimalToNumber } from '@/lib/decimal';
 import { ProductCsvToolbar } from '@/components/admin/ProductCsvModal';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +17,7 @@ export default async function AdminProducts({
 }: {
   searchParams: Promise<{ search?: string; page?: string; category?: string; filter?: string; sort?: string }>;
 }) {
+  await requireAdminPage();
   const params = await searchParams;
   const search = (params.search || '').trim();
   const rawPage = Number.parseInt(params.page || '1', 10);
@@ -28,7 +30,7 @@ export default async function AdminProducts({
   const config = await getSiteConfig();
   const currencyCode = normalizeCurrencyCode(config.currencyCode);
 
-  const where: any = {};
+  const where: any = { isDeleted: false };
   if (search) {
     where.OR = [
       { name: { contains: search, mode: 'insensitive' } },
@@ -97,9 +99,9 @@ export default async function AdminProducts({
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
-    prisma.product.count({ where: { isActive: true, isArchived: false, isDraft: false } }),
-    prisma.product.count({ where: { isActive: true, isArchived: false, stock: { gt: 0, lte: 10 } } }),
-    prisma.product.count({ where: { isArchived: false, stock: { lte: 0 } } }),
+    prisma.product.count({ where: { isActive: true, isArchived: false, isDraft: false, isDeleted: false } }),
+    prisma.product.count({ where: { isActive: true, isArchived: false, isDeleted: false, stock: { gt: 0, lte: 10 } } }),
+    prisma.product.count({ where: { isArchived: false, isDeleted: false, stock: { lte: 0 } } }),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));

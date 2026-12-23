@@ -29,6 +29,13 @@ import { useConfig } from '@/components/Providers';
 import { formatCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
 
+const toDateTimeLocal = (value?: string | Date | null) => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 interface CouponRow {
   id: string;
   code: string;
@@ -127,8 +134,8 @@ export default function AdminCouponsClient({
       maxDiscountCap: c.maxDiscountCap || '',
       usageLimit: c.usageLimit || '',
       perUserLimit: c.perUserLimit ?? 1,
-      startsAt: c.startsAt ? new Date(c.startsAt).toISOString().slice(0, 16) : '',
-      expiresAt: c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 16) : '',
+      startsAt: toDateTimeLocal(c.startsAt),
+      expiresAt: toDateTimeLocal(c.expiresAt),
     });
     setEditingId(c.id);
     setIsModalOpen(true);

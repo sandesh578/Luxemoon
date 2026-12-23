@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { Video, Link as LinkIcon, Upload, X, Loader2, Play } from 'lucide-react';
 
@@ -24,18 +24,23 @@ function getVideoEmbed(url: string): string | null {
 function isValidVideoUrl(url: string): boolean {
     if (!url) return true;
     try {
-        new URL(url);
-        return true;
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
     } catch {
         return false;
     }
 }
 
 export function VideoUpload({ videoUrl, onChange }: VideoUploadProps) {
-    const [mode, setMode] = useState<'url' | 'upload'>(videoUrl && !videoUrl.startsWith('http') ? 'upload' : 'url');
+    const isCloudinaryOrMp4 = Boolean(videoUrl && (videoUrl.includes('res.cloudinary.com') || videoUrl.endsWith('.mp4')));
+    const [mode, setMode] = useState<'url' | 'upload'>(isCloudinaryOrMp4 ? 'upload' : 'url');
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState('');
     const [urlInput, setUrlInput] = useState(videoUrl || '');
+
+    useEffect(() => {
+        setUrlInput(videoUrl || '');
+    }, [videoUrl]);
 
     const onDrop = useCallback(async (acceptedFiles: File[]) => {
         if (!acceptedFiles.length) return;
@@ -127,7 +132,7 @@ export function VideoUpload({ videoUrl, onChange }: VideoUploadProps) {
                 let i = filenamePos;
 
                 // Keep appending reverse until we hit 'upload' or 'v...' version string
-                while (i >= 0 && urlParts[i] !== 'upload' && !urlParts[i].startsWith('v')) {
+                while (i >= 0 && urlParts[i] !== 'upload' && !/^v\d+$/.test(urlParts[i])) {
                     pathParts.unshift(urlParts[i]);
                     i--;
                 }
@@ -140,7 +145,7 @@ export function VideoUpload({ videoUrl, onChange }: VideoUploadProps) {
                     await fetch('/api/upload/delete', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ publicId })
+                        body: JSON.stringify({ publicId, resourceType: 'video' })
                     });
                 }
             }

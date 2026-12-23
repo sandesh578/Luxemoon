@@ -42,7 +42,20 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const suggest = searchParams.get('suggest') === '1';
-    const paginated = searchParams.get('paginated') === '1' || searchParams.has('page') || searchParams.has('q');
+    const idsParam = (searchParams.get('ids') || '').trim();
+    const hasFilterParams =
+      searchParams.has('category') ||
+      searchParams.has('filter') ||
+      searchParams.has('sort') ||
+      searchParams.has('inStock') ||
+      searchParams.has('minPrice') ||
+      searchParams.has('maxPrice') ||
+      idsParam.length > 0;
+    const paginated =
+      searchParams.get('paginated') === '1' ||
+      searchParams.has('page') ||
+      searchParams.has('q') ||
+      hasFilterParams;
     const includeAll = searchParams.get('includeAll') === '1';
 
     if (includeAll) {
@@ -146,6 +159,11 @@ export async function GET(req: Request) {
       ];
     }
 
+    if (idsParam) {
+      const ids = idsParam.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 100);
+      where.id = { in: ids };
+    }
+
     if (category && category !== 'ALL') {
       where.OR = undefined; // preserve q filter inside AND
       const categoryClause: Prisma.ProductWhereInput = {
@@ -159,6 +177,7 @@ export async function GET(req: Request) {
             { slug: { contains: q, mode: 'insensitive' } },
             { sku: { contains: q, mode: 'insensitive' } },
             { description: { contains: q, mode: 'insensitive' } },
+            { tags: { has: q.toLowerCase() } },
           ],
         });
       }
@@ -209,6 +228,7 @@ export async function GET(req: Request) {
           discountFixed: true,
           discountStart: true,
           discountEnd: true,
+          ...(idsParam ? { variants: true } : {}),
           category: { select: { id: true, name: true, slug: true } },
         },
       }),

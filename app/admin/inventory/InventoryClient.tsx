@@ -132,7 +132,13 @@ export function InventoryClient(props: Props) {
         </div>
 
         <a
-          href={`/api/admin/inventory/export${props.reasonFilter !== 'ALL' ? `?reason=${encodeURIComponent(props.reasonFilter)}` : ''}`}
+          href={(() => {
+            const qs = new URLSearchParams();
+            if (props.reasonFilter !== 'ALL') qs.set('reason', props.reasonFilter);
+            if (props.q.trim()) qs.set('q', props.q.trim());
+            const qStr = qs.toString();
+            return qStr ? `/api/admin/inventory/export?${qStr}` : '/api/admin/inventory/export';
+          })()}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-stone-900 text-white rounded-xl text-xs font-bold hover:bg-stone-800 transition shrink-0"
         >
           <Download className="w-4 h-4" /> Export Movement Ledger CSV
@@ -345,6 +351,7 @@ export function InventoryClient(props: Props) {
                           setMode('DELTA');
                           setValue('10');
                           setReason('RESTOCK');
+                          setNote('');
                         }}
                         className="px-3 py-1.5 bg-stone-900 text-white rounded-lg font-bold hover:bg-stone-800 transition"
                       >
@@ -453,9 +460,17 @@ export function InventoryClient(props: Props) {
                           <button
                             type="button"
                             onClick={async () => {
-                              await markStockAlertNotified(a.id);
-                              toast.success('Marked as notified');
-                              router.refresh();
+                              try {
+                                const res = await markStockAlertNotified(a.id);
+                                if (res.success) {
+                                  toast.success('Marked as notified');
+                                  router.refresh();
+                                } else {
+                                  toast.error('Failed to mark alert notified');
+                                }
+                              } catch {
+                                toast.error('Failed to mark alert notified');
+                              }
                             }}
                             className="px-3 py-1 bg-stone-900 text-white rounded-lg text-[11px] font-bold hover:bg-stone-800"
                           >

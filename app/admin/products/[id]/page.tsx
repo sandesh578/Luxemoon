@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, use } from 'react';
+import React, { useState, useEffect, useRef, use } from 'react';
 import dynamic from 'next/dynamic';
 import { updateProduct, deleteProduct } from '../../actions';
 import { useRouter } from 'next/navigation';
@@ -29,6 +29,8 @@ interface Category {
 
 interface VariantInput {
   name: string;
+  sku?: string;
+  stock?: number;
   priceInside: string;
   priceOutside: string;
 }
@@ -43,6 +45,7 @@ export default function EditProduct({ params }: { params: Promise<{ id: string }
   const [categories, setCategories] = useState<Category[]>([]);
   const [data, setData] = useState<any>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const initialStockRef = useRef<number | null>(null);
 
   // Dynamic Lists State
   const [features, setFeatures] = useState<string[]>(['']);
@@ -75,6 +78,7 @@ export default function EditProduct({ params }: { params: Promise<{ id: string }
           return;
         }
 
+        initialStockRef.current = typeof productRes.stock === 'number' ? productRes.stock : null;
         setData(productRes);
         setFeatures(productRes.features?.length ? productRes.features : ['']);
         setBenefits(productRes.benefits?.length ? productRes.benefits : ['']);
@@ -84,6 +88,8 @@ export default function EditProduct({ params }: { params: Promise<{ id: string }
           Array.isArray(productRes.variants)
             ? productRes.variants.map((v: any) => ({
                 name: String(v?.name || ''),
+                ...(v?.sku ? { sku: String(v.sku) } : {}),
+                ...(typeof v?.stock === 'number' ? { stock: v.stock } : {}),
                 priceInside: v?.priceInside != null ? String(v.priceInside) : '',
                 priceOutside: v?.priceOutside != null ? String(v.priceOutside) : '',
               }))
@@ -112,12 +118,21 @@ export default function EditProduct({ params }: { params: Promise<{ id: string }
       .filter((v) => v.name.trim().length > 0)
       .map((v) => ({
         name: v.name.trim(),
+        ...(v.sku ? { sku: v.sku } : {}),
+        ...(typeof v.stock === 'number' ? { stock: v.stock } : {}),
         ...(v.priceInside ? { priceInside: Number.parseFloat(v.priceInside) } : {}),
         ...(v.priceOutside ? { priceOutside: Number.parseFloat(v.priceOutside) } : {}),
       }));
 
+    const { stock: currentStock, ...restData } = data;
+    const stockPayload =
+      initialStockRef.current !== null && Number(currentStock) === initialStockRef.current
+        ? {}
+        : { stock: currentStock };
+
     const result = await updateProduct(resolvedParams.id, {
-      ...data,
+      ...restData,
+      ...stockPayload,
       features: features.filter(Boolean),
       benefits: benefits.filter(Boolean),
       faqs,

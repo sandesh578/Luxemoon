@@ -6,26 +6,36 @@ import { Upload, Download, X, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { importProductsCsv } from '@/app/admin/actions';
 
-function parseCsvLine(line: string): string[] {
-  const result: string[] = [];
+function parseCsvRecords(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
   let cur = '';
   let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"' && inQuotes && line[i + 1] === '"') {
+
+  const clean = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (ch === '"' && inQuotes && clean[i + 1] === '"') {
       cur += '"';
       i++;
     } else if (ch === '"') {
       inQuotes = !inQuotes;
     } else if (ch === ',' && !inQuotes) {
-      result.push(cur.trim());
+      row.push(cur.trim());
+      cur = '';
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && clean[i + 1] === '\n') i++;
+      row.push(cur.trim());
+      if (row.some((c) => c.length > 0)) rows.push(row);
+      row = [];
       cur = '';
     } else {
       cur += ch;
     }
   }
-  result.push(cur.trim());
-  return result;
+  row.push(cur.trim());
+  if (row.some((c) => c.length > 0)) rows.push(row);
+  return rows;
 }
 
 export function ProductCsvToolbar() {
@@ -43,35 +53,70 @@ export function ProductCsvToolbar() {
 
   const handleImport = async (e: React.FormEvent) => {
     e.preventDefault();
-    const lines = csvText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length < 2) {
+    const parsedLines = parseCsvRecords(csvText);
+    if (parsedLines.length < 2) {
       toast.error('CSV must include a header row and at least one product row.');
       return;
     }
+    if (parsedLines.length - 1 > 500) {
+      toast.error('CSV import supports at most 500 rows per batch. Please split the file.');
+      return;
+    }
 
-    const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
-    const rows = lines.slice(1, 501).map((line) => {
-      const cols = parseCsvLine(line);
+    const headers = parsedLines[0].map((h) => h.toLowerCase());
+    const unescapeFormulaPrefix = (val: string) =>
+      val.startsWith("'") && /^'[=+\-@\t\r]/.test(val) ? val.slice(1) : val;
+
+    const rows: Array<{
+      slug: string;
+      name: string;
+      sku?: string;
+      priceInside: number;
+      priceOutside: number;
+      originalPrice: number | null;
+      stock: number;
+      expiryDate: string | null;
+      isActive: boolean;
+      description?: string;
+    }> = [];
+
+    for (let idx = 1; idx < parsedLines.length; idx++) {
+      const cols = parsedLines[idx];
       const record: Record<string, string> = {};
-      headers.forEach((h, idx) => {
-        record[h] = cols[idx] ?? '';
+      headers.forEach((h, cIdx) => {
+        record[h] = unescapeFormulaPrefix(cols[cIdx] ?? '');
       });
-      return {
+
+      const priceInside = Number(record.priceinside);
+      const priceOutside = record.priceoutside ? Number(record.priceoutside) : priceInside;
+      const stockNum = record.stock === '' || record.stock === undefined ? 0 : Number(record.stock);
+      if (!Number.isFinite(priceInside) || priceInside < 0 || !Number.isFinite(priceOutside) || priceOutside < 0) {
+        toast.error(`Row ${idx + 1}: Invalid priceInside/priceOutside value.`);
+        return;
+      }
+      if (!Number.isInteger(stockNum) || stockNum < 0) {
+        toast.error(`Row ${idx + 1}: Stock must be a non-negative integer.`);
+        return;
+      }
+      const origPrice = record.originalprice ? Number(record.originalprice) : null;
+      if (origPrice !== null && (!Number.isFinite(origPrice) || origPrice < 0)) {
+        toast.error(`Row ${idx + 1}: Invalid originalPrice value.`);
+        return;
+      }
+
+      rows.push({
         slug: record.slug || '',
         name: record.name || '',
         sku: record.sku || undefined,
-        priceInside: Number(record.priceinside || 0),
-        priceOutside: Number(record.priceoutside || record.priceinside || 0),
-        originalPrice: record.originalprice ? Number(record.originalprice) : null,
-        stock: Number.parseInt(record.stock || '0', 10) || 0,
+        priceInside,
+        priceOutside,
+        originalPrice: origPrice,
+        stock: stockNum,
         expiryDate: record.expirydate || null,
         isActive: record.isactive ? record.isactive.toLowerCase() !== 'false' : true,
         description: record.description || undefined,
-      };
-    });
+      });
+    }
 
     setImporting(true);
     try {

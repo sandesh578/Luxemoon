@@ -30,15 +30,29 @@ export default function WishlistPage() {
 
   useEffect(() => {
     let active = true;
+    if (wishlistIds.length === 0) {
+      setProducts([]);
+      setLoading(false);
+      return;
+    }
+
+    // If all currently wishlisted items are already loaded, remove locally without skeleton flash
+    setProducts((prev) => prev.filter((p) => wishlistIds.includes(p.id)));
+    const loadedIds = new Set(products.map((p) => p.id));
+    if (wishlistIds.every((id) => loadedIds.has(id))) {
+      setLoading(false);
+      return;
+    }
+
     const load = async () => {
       setLoading(true);
       try {
-        const res = await fetch('/api/products?paginated=1&pageSize=60');
+        const res = await fetch(`/api/products?ids=${encodeURIComponent(wishlistIds.join(','))}&pageSize=60`);
         if (res.ok) {
           const data = await res.json();
-          const all: WishlistProduct[] = Array.isArray(data.products) ? data.products : [];
+          const fetched: WishlistProduct[] = Array.isArray(data.products) ? data.products : [];
           if (active) {
-            setProducts(all.filter((p) => wishlistIds.includes(p.id)));
+            setProducts(fetched.filter((p) => wishlistIds.includes(p.id)));
           }
         }
       } finally {
@@ -49,6 +63,7 @@ export default function WishlistPage() {
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wishlistIds]);
 
   return (

@@ -31,7 +31,11 @@ export function readCachedSession(): SessionState | null {
 
     return cached.data;
   } catch {
-    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    try {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors in strict privacy modes
+    }
     return null;
   }
 }
@@ -39,18 +43,26 @@ export function readCachedSession(): SessionState | null {
 export function writeCachedSession(session: SessionState) {
   if (typeof window === 'undefined') return;
 
-  window.sessionStorage.setItem(
-    SESSION_STORAGE_KEY,
-    JSON.stringify({
-      data: session,
-      timestamp: Date.now(),
-    } satisfies CachedSession)
-  );
+  try {
+    window.sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        data: session,
+        timestamp: Date.now(),
+      } satisfies CachedSession)
+    );
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
 }
 
 export function clearCachedSession() {
   if (typeof window === 'undefined') return;
-  window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  try {
+    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
 }
 
 export function emitSessionChanged(session: SessionState) {

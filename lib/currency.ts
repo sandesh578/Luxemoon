@@ -27,7 +27,7 @@ export function getCurrencySymbol(currencyCode: CurrencyCode) {
 
 export function formatCurrency(amount: number, currencyCode: CurrencyCode) {
   const rounded = roundCurrencyAmount(amount, currencyCode);
-  return `${getCurrencySymbol(currencyCode)} ${rounded.toLocaleString(undefined, {
+  return `${getCurrencySymbol(currencyCode)} ${rounded.toLocaleString('en-US', {
     minimumFractionDigits: currencyCode === 'USD' ? 2 : 0,
     maximumFractionDigits: currencyCode === 'USD' ? 2 : 0,
   })}`;

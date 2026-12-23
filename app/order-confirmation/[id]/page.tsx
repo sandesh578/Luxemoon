@@ -1,7 +1,11 @@
-import { Check, MessageCircle, ArrowRight, Package, CreditCard, MapPin } from 'lucide-react';
+import { Check, MessageCircle, ArrowRight, Package, CreditCard, MapPin, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
+import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { getSiteConfig } from '@/lib/settings-server';
+import { getUserSession } from '@/lib/auth';
+import { decrypt } from '@/lib/auth-edge';
 import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
 import { formatCurrency, normalizeCurrencyCode } from '@/lib/currency';
 import { buildWhatsAppOrderMessage, buildWhatsAppUrl } from '@/lib/whatsapp';
@@ -11,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export default async function OrderConfirmation({ params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id;
 
-  const [order, config] = await Promise.all([
+  const [order, config, userSession, cookieStore] = await Promise.all([
     prisma.order
       .findUnique({
         where: { id },
@@ -25,40 +29,97 @@ export default async function OrderConfirmation({ params }: { params: Promise<{ 
       })
       .catch(() => null),
     getSiteConfig(),
+    getUserSession().catch(() => null),
+    cookies(),
   ]);
+
+  if (!order) {
+    notFound();
+  }
+
+  let hasReceiptCookie = false;
+  const receiptToken = cookieStore.get('lm_order_receipt')?.value;
+  if (receiptToken) {
+    const payload = await decrypt(receiptToken).catch(() => null);
+    if (
+      payload?.type === 'order_receipt' &&
+      Array.isArray(payload.orderIds) &&
+      payload.orderIds.includes(order.id)
+    ) {
+      hasReceiptCookie = true;
+    }
+  }
+
+  const isAuthorizedViewer =
+    Boolean(userSession && order.userId && order.userId === userSession.userId) || hasReceiptCookie;
 
   const currencyCode = normalizeCurrencyCode(config.currencyCode);
   const shortOrderNo = id.slice(-8).toUpperCase();
 
-  const orderTotal = order ? decimalToNumber(order.total) : 0;
-  const couponDiscount = order ? decimalToNumberOrNull(order.couponDiscount) : null;
+  if (!isAuthorizedViewer) {
+    const maskedMessage = `Namaste ${config.storeName || 'Luxe Moon Nepal'}! I placed Order #${shortOrderNo}. Please share an update on my order.`;
+    const maskedWaUrl = buildWhatsAppUrl(config.whatsappNumber, maskedMessage);
+    return (
+      <div className="max-w-xl mx-auto min-h-[70vh] flex flex-col items-center pt-16 pb-20 px-4 text-center">
+        <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mb-6 border border-emerald-200">
+          <ShieldCheck className="w-8 h-8 text-emerald-700" />
+        </div>
+        <h1 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-3">
+          Order #{shortOrderNo} Recorded
+        </h1>
+        <p className="text-stone-600 text-sm mb-8 max-w-md">
+          For customer privacy, full delivery details are only shown on the checkout browser or signed-in customer account. Verify with your order reference and phone number to view full details.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 w-full max-w-md">
+          <Link
+            href={`/track-order?orderId=${encodeURIComponent(shortOrderNo)}`}
+            className="flex-1 py-3.5 px-5 bg-stone-900 text-white rounded-full font-bold text-sm hover:bg-stone-800 transition-colors"
+          >
+            Track &amp; Verify Order
+          </Link>
+          <a
+            href={maskedWaUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex-1 py-3.5 px-5 bg-[#25D366] text-white rounded-full font-bold text-sm hover:bg-[#1ebe5d] transition-colors flex items-center justify-center gap-2"
+          >
+            <MessageCircle className="w-4 h-4" />
+            WhatsApp Support
+          </a>
+        </div>
+      </div>
+    );
+  }
 
-  const waMessage = order
-    ? buildWhatsAppOrderMessage({
-        orderId: order.id,
-        customerName: order.customerName,
-        phone: order.phone,
-        province: order.province,
-        district: order.district,
-        address: order.address,
-        landmark: order.landmark || undefined,
-        notes: order.notes || undefined,
-        isInsideValley: order.isInsideValley,
-        paymentMethod: order.paymentMethod,
-        paymentReference: order.paymentReference,
-        couponCode: order.couponCode,
-        couponDiscount,
-        total: orderTotal,
-        currencyCode,
-        storeName: config.storeName,
-        templates: config.whatsappTemplates,
-        items: order.items.map((item) => ({
-          name: item.product.name,
-          quantity: item.quantity,
-          unitPrice: decimalToNumber(item.price),
-        })),
-      })
-    : `Namaste ${config.storeName || 'Luxe Moon Nepal'}! I just placed Order #${shortOrderNo}. Please confirm my order.`;
+  const orderTotal = decimalToNumber(order.total);
+  const couponDiscount = decimalToNumberOrNull(order.couponDiscount);
+  const deliveryFee = decimalToNumber(order.deliveryFee);
+
+  const waMessage = buildWhatsAppOrderMessage({
+    orderId: order.id,
+    customerName: order.customerName,
+    phone: order.phone,
+    province: order.province,
+    district: order.district,
+    address: order.address,
+    landmark: order.landmark || undefined,
+    notes: order.notes || undefined,
+    isInsideValley: order.isInsideValley,
+    paymentMethod: order.paymentMethod,
+    paymentReference: order.paymentReference,
+    couponCode: order.couponCode,
+    couponDiscount,
+    deliveryCharge: deliveryFee,
+    total: orderTotal,
+    currencyCode,
+    storeName: config.storeName,
+    templates: config.whatsappTemplates,
+    items: order.items.map((item) => ({
+      name: `${item.product.name}${item.variantLabel ? ` (${item.variantLabel})` : ''}`,
+      quantity: item.quantity,
+      unitPrice: decimalToNumber(item.price),
+    })),
+  });
 
   const whatsappUrl = buildWhatsAppUrl(config.whatsappNumber, waMessage);
 
@@ -89,16 +150,19 @@ export default async function OrderConfirmation({ params }: { params: Promise<{ 
                 <div key={item.id} className="flex justify-between text-sm text-stone-700 gap-2">
                   <span>
                     <strong className="text-stone-900">{item.quantity}x</strong> {item.product.name}
+                    {item.variantLabel ? (
+                      <span className="text-stone-500"> ({item.variantLabel})</span>
+                    ) : null}
                   </span>
                   <span className="font-bold whitespace-nowrap">
                     {formatCurrency(decimalToNumber(item.price) * item.quantity, currencyCode)}
                   </span>
                 </div>
               ))}
-              {couponDiscount && couponDiscount > 0 && (
+              {Boolean(couponDiscount && couponDiscount > 0) && (
                 <div className="flex justify-between text-xs text-emerald-700 font-semibold">
                   <span>Coupon ({order.couponCode})</span>
-                  <span>-{formatCurrency(couponDiscount, currencyCode)}</span>
+                  <span>-{formatCurrency(couponDiscount!, currencyCode)}</span>
                 </div>
               )}
               <div className="flex justify-between text-base font-bold text-stone-900 pt-2 border-t border-stone-100">

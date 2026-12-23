@@ -17,7 +17,8 @@ import {
   type CurrencyCode,
 } from '@/lib/currency';
 import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
-import { normalizeNepalPhone } from '@/lib/nepal-validation';
+import { normalizeNepalPhone, isValidNepalMobile } from '@/lib/nepal-validation';
+import { calculateDiscountedPrice } from '@/lib/settings';
 import { sanitizeWhatsAppTemplatesInput } from '@/lib/whatsapp';
 
 const roundTwoDecimals = (value: number) => Math.round(value * 100) / 100;
@@ -40,6 +41,16 @@ const VALID_ORDER_STATUSES = new Set([
   'CANCELLED',
   'REFUNDED',
 ]);
+const ALLOWED_ORDER_TRANSITIONS: Record<string, Set<string>> = {
+  PENDING: new Set(['CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED']),
+  CONFIRMED: new Set(['SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURN_REQUESTED', 'RETURNED', 'REFUNDED']),
+  SHIPPED: new Set(['DELIVERED', 'RETURN_REQUESTED', 'RETURNED', 'CANCELLED', 'REFUNDED']),
+  DELIVERED: new Set(['RETURN_REQUESTED', 'RETURNED', 'REFUNDED']),
+  RETURN_REQUESTED: new Set(['DELIVERED', 'RETURNED', 'REFUNDED']),
+  RETURNED: new Set(['REFUNDED']),
+  REFUNDED: new Set([]),
+  CANCELLED: new Set(['PENDING', 'CONFIRMED']),
+};
 
 function normalizeProductPrices<
   T extends { priceInside: unknown; priceOutside: unknown; originalPrice: unknown }
@@ -84,6 +95,24 @@ export async function updateOrderStatus(
 
       if (!order) return { error: 'Order not found' as const };
 
+      if (order.status !== newStatus) {
+        const allowedTargets = ALLOWED_ORDER_TRANSITIONS[order.status];
+        if (allowedTargets && !allowedTargets.has(newStatus)) {
+          return {
+            error: `Cannot change order from ${order.status} to ${newStatus}` as const,
+          };
+        }
+      }
+
+      if (refundAmount !== undefined) {
+        const maxTotal = decimalToNumber(order.total);
+        if (!Number.isFinite(refundAmount) || refundAmount < 0 || refundAmount > maxTotal) {
+          return {
+            error: `Refund amount must be between 0 and ${maxTotal}` as const,
+          };
+        }
+      }
+
       if (lastUpdatedAt) {
         const expectedMs = new Date(lastUpdatedAt).getTime();
         if (Number.isFinite(expectedMs) && Math.abs(order.updatedAt.getTime() - expectedMs) > 2000) {
@@ -97,10 +126,19 @@ export async function updateOrderStatus(
       const willHold = ACTIVE_STOCK_STATUSES.has(newStatus);
       const willRelease = RELEASED_STOCK_STATUSES.has(newStatus);
 
-      // Build deterministic product stock adjustments
+      // Build deterministic product + variant stock adjustments
       const stockMap = new Map<string, number>();
+      const variantQtyByProduct = new Map<string, Map<string, number>>();
       for (const item of order.items) {
         stockMap.set(item.productId, (stockMap.get(item.productId) || 0) + item.quantity);
+        if (item.variantLabel) {
+          let vMap = variantQtyByProduct.get(item.productId);
+          if (!vMap) {
+            vMap = new Map<string, number>();
+            variantQtyByProduct.set(item.productId, vMap);
+          }
+          vMap.set(item.variantLabel, (vMap.get(item.variantLabel) || 0) + item.quantity);
+        }
         if (item.product.isBundle && item.product.bundleItemIds.length > 0) {
           for (const bId of item.product.bundleItemIds) {
             stockMap.set(bId, (stockMap.get(bId) || 0) + item.quantity);
@@ -112,26 +150,48 @@ export async function updateOrderStatus(
       if (wasHeld && willRelease) {
         for (const productId of sortedProductIds) {
           const qty = stockMap.get(productId) || 0;
-          const rows = await tx.$queryRaw<Array<{ stock: number }>>`
-            UPDATE "Product"
-            SET "stock" = "stock" + ${qty}, "updatedAt" = NOW()
-            WHERE "id" = ${productId}
-            RETURNING "stock"
+          const lockedRows = await tx.$queryRaw<
+            Array<{ stock: number; variants: Prisma.JsonValue | null }>
+          >`
+            SELECT "stock", "variants" FROM "Product" WHERE "id" = ${productId} FOR UPDATE
           `;
-          if (rows[0]) {
-            await tx.inventoryLog.create({
-              data: {
-                productId,
-                orderId,
-                delta: qty,
-                previousStock: rows[0].stock - qty,
-                newStock: rows[0].stock,
-                reason: newStatus === 'CANCELLED' ? 'ORDER_CANCELLED' : 'ORDER_RETURNED',
-                note: rejectionReason || `Admin status -> ${newStatus}`,
-                actorEmail: admin.email,
-              },
-            });
+          const locked = lockedRows[0];
+          if (!locked) continue;
+
+          let nextVariants: Prisma.InputJsonValue | undefined;
+          const vRestore = variantQtyByProduct.get(productId);
+          if (vRestore && Array.isArray(locked.variants)) {
+            nextVariants = (locked.variants as Array<Record<string, unknown>>).map((v) => {
+              if (!v || typeof v !== 'object') return v;
+              const addQty = typeof v.name === 'string' ? vRestore.get(v.name) || 0 : 0;
+              if (addQty > 0 && typeof v.stock === 'number') {
+                return { ...v, stock: v.stock + addQty };
+              }
+              return v;
+            }) as unknown as Prisma.InputJsonValue;
           }
+
+          const newStock = locked.stock + qty;
+          await tx.product.update({
+            where: { id: productId },
+            data: {
+              stock: newStock,
+              ...(nextVariants !== undefined ? { variants: nextVariants } : {}),
+            },
+          });
+
+          await tx.inventoryLog.create({
+            data: {
+              productId,
+              orderId,
+              delta: qty,
+              previousStock: locked.stock,
+              newStock,
+              reason: newStatus === 'CANCELLED' ? 'ORDER_CANCELLED' : 'ORDER_RETURNED',
+              note: rejectionReason || `Admin status -> ${newStatus}`,
+              actorEmail: admin.email,
+            },
+          });
         }
         if (order.couponId && newStatus === 'CANCELLED') {
           await tx.coupon.updateMany({
@@ -140,25 +200,66 @@ export async function updateOrderStatus(
           });
         }
       } else if (!wasHeld && willHold) {
-        // Reactivating previously cancelled/returned order requires available stock
+        // Reactivating previously cancelled/returned order requires available stock & coupon capacity
+        if (order.couponId && order.status === 'CANCELLED') {
+          const couponRow = await tx.coupon.findUnique({
+            where: { id: order.couponId },
+            select: { id: true, usageLimit: true },
+          });
+          if (couponRow) {
+            await tx.coupon.updateMany({
+              where: {
+                id: couponRow.id,
+                ...(couponRow.usageLimit !== null
+                  ? { usageCount: { lt: couponRow.usageLimit } }
+                  : {}),
+              },
+              data: { usageCount: { increment: 1 } },
+            });
+          }
+        }
         for (const productId of sortedProductIds) {
           const qty = stockMap.get(productId) || 0;
-          const rows = await tx.$queryRaw<Array<{ stock: number }>>`
-            UPDATE "Product"
-            SET "stock" = "stock" - ${qty}, "updatedAt" = NOW()
-            WHERE "id" = ${productId} AND "stock" >= ${qty}
-            RETURNING "stock"
+          const lockedRows = await tx.$queryRaw<
+            Array<{ stock: number; variants: Prisma.JsonValue | null }>
+          >`
+            SELECT "stock", "variants" FROM "Product" WHERE "id" = ${productId} FOR UPDATE
           `;
-          if (!rows || rows.length === 0) {
+          const locked = lockedRows[0];
+          if (!locked || locked.stock < qty) {
             throw new Error('INSUFFICIENT_STOCK_REACTIVATE');
           }
+
+          let nextVariants: Prisma.InputJsonValue | undefined;
+          const vDemands = variantQtyByProduct.get(productId);
+          if (vDemands && Array.isArray(locked.variants)) {
+            nextVariants = (locked.variants as Array<Record<string, unknown>>).map((v) => {
+              if (!v || typeof v !== 'object') return v;
+              const need = typeof v.name === 'string' ? vDemands.get(v.name) || 0 : 0;
+              if (need > 0 && typeof v.stock === 'number') {
+                if (v.stock < need) throw new Error('INSUFFICIENT_STOCK_REACTIVATE');
+                return { ...v, stock: v.stock - need };
+              }
+              return v;
+            }) as unknown as Prisma.InputJsonValue;
+          }
+
+          const newStock = locked.stock - qty;
+          await tx.product.update({
+            where: { id: productId },
+            data: {
+              stock: newStock,
+              ...(nextVariants !== undefined ? { variants: nextVariants } : {}),
+            },
+          });
+
           await tx.inventoryLog.create({
             data: {
               productId,
               orderId,
               delta: -qty,
-              previousStock: rows[0].stock + qty,
-              newStock: rows[0].stock,
+              previousStock: locked.stock,
+              newStock,
               reason: 'ORDER_PLACED',
               note: `Order reactivated -> ${newStatus}`,
               actorEmail: admin.email,
@@ -191,6 +292,7 @@ export async function updateOrderStatus(
           status: true,
           updatedAt: true,
           customerName: true,
+          phone: true,
           email: true,
           isInsideValley: true,
           total: true,
@@ -232,7 +334,7 @@ export async function updateOrderStatus(
         orderId,
         customerName: result.updated.customerName,
         email: result.updated.email,
-        phone,
+        phone: phone || result.updated.phone,
         status: newStatus,
         trackingNumber,
         courierName,
@@ -310,6 +412,7 @@ export async function bulkUpdateOrderStatus(
       return { success: false, error: 'Invalid status' };
     }
 
+    const batchIds = orderIds.slice(0, 100);
     let updatedCount = 0;
     if (newStatus === 'CANCELLED' || newStatus === 'RETURNED' || newStatus === 'REFUNDED') {
       const reason =
@@ -318,22 +421,20 @@ export async function bulkUpdateOrderStatus(
           : newStatus === 'RETURNED'
             ? 'Bulk admin return'
             : 'Bulk admin refund';
-      for (const id of orderIds.slice(0, 100)) {
+      for (const id of batchIds) {
         const res = await updateOrderStatus(id, newStatus, '', undefined, reason);
         if (res.success) updatedCount++;
       }
     } else {
-      const result = await prisma.order.updateMany({
-        where: { id: { in: orderIds }, status: { notIn: ['CANCELLED', 'RETURNED', 'REFUNDED'] } },
-        data: { status: newStatus as any },
-      });
-      updatedCount = result.count;
-
+      for (const id of batchIds) {
+        const res = await updateOrderStatus(id, newStatus, '');
+        if (res.success) updatedCount++;
+      }
       await recordAdminAuditLog({
         adminEmail: admin.email,
         action: 'ORDER_BULK_STATUS_UPDATED',
         entityType: 'Order',
-        details: { orderIds, toStatus: newStatus, updatedCount },
+        details: { orderIds: batchIds, toStatus: newStatus, updatedCount },
       });
     }
 
@@ -460,13 +561,7 @@ export async function updateSiteConfig(
     'deliveryPolicy',
     'refundPolicy',
   ];
-  const intFields = [
-    'deliveryChargeInside',
-    'deliveryChargeOutside',
-    'freeDeliveryThreshold',
-    'codFee',
-    'globalDiscountPercent',
-  ];
+  const intFields = ['globalDiscountPercent'];
   const booleanFields = [
     'expressDeliveryEnabled',
     'emailNotificationsEnabled',
@@ -479,24 +574,35 @@ export async function updateSiteConfig(
     'qrPaymentEnabled',
     'taxIncludedInPrice',
   ];
-  const floatFields = ['nprConversionRate', 'taxRatePercent'];
+  const floatFields = [
+    'deliveryChargeInside',
+    'deliveryChargeOutside',
+    'freeDeliveryThreshold',
+    'codFee',
+    'nprConversionRate',
+    'taxRatePercent',
+  ];
   const dateFields = ['globalDiscountStart', 'globalDiscountEnd'];
 
   for (const field of stringFields) {
     if (field in data) updateData[field] = data[field] ?? null;
   }
   for (const field of intFields) {
-    if (field in data)
-      updateData[field] =
-        typeof data[field] === 'number' ? data[field] : parseInt(String(data[field])) || 0;
+    if (field in data) {
+      const parsed = typeof data[field] === 'number' ? data[field] : parseInt(String(data[field]), 10);
+      const val = Number.isFinite(parsed) ? parsed : 0;
+      updateData[field] = field === 'globalDiscountPercent' ? Math.min(100, Math.max(0, val)) : Math.max(0, val);
+    }
   }
   for (const field of booleanFields) {
     if (field in data) updateData[field] = Boolean(data[field]);
   }
   for (const field of floatFields) {
-    if (field in data)
-      updateData[field] =
-        typeof data[field] === 'number' ? data[field] : parseFloat(String(data[field])) || 0;
+    if (field in data) {
+      const parsed = typeof data[field] === 'number' ? data[field] : parseFloat(String(data[field]));
+      const val = Number.isFinite(parsed) ? parsed : 0;
+      updateData[field] = field === 'taxRatePercent' ? Math.min(100, Math.max(0, val)) : Math.max(0, val);
+    }
   }
   for (const field of dateFields) {
     if (field in data) updateData[field] = data[field] ? new Date(String(data[field])) : null;
@@ -561,14 +667,33 @@ export async function updateSiteConfig(
             "priceOutside" = ROUND(("priceOutside" * ${factor})::numeric, 2),
             "originalPrice" = CASE WHEN "originalPrice" IS NOT NULL THEN ROUND(("originalPrice" * ${factor})::numeric, 2) ELSE NULL END,
             "discountFixed" = CASE WHEN "discountFixed" IS NOT NULL THEN ROUND(("discountFixed" * ${factor})::numeric)::integer ELSE NULL END,
+            "variants" = CASE
+              WHEN "variants" IS NOT NULL AND jsonb_typeof("variants") = 'array' AND jsonb_array_length("variants") > 0 THEN (
+                SELECT jsonb_agg(
+                  CASE
+                    WHEN jsonb_typeof(el) = 'object' THEN
+                      el
+                      || CASE WHEN (el ? 'priceInside') AND (el->>'priceInside') ~ '^[0-9]+(\.[0-9]+)?$'
+                           THEN jsonb_build_object('priceInside', ROUND(((el->>'priceInside')::numeric * ${factor}), 2))
+                           ELSE '{}'::jsonb END
+                      || CASE WHEN (el ? 'priceOutside') AND (el->>'priceOutside') ~ '^[0-9]+(\.[0-9]+)?$'
+                           THEN jsonb_build_object('priceOutside', ROUND(((el->>'priceOutside')::numeric * ${factor}), 2))
+                           ELSE '{}'::jsonb END
+                    ELSE el
+                  END
+                )
+                FROM jsonb_array_elements("variants") AS el
+              )
+              ELSE "variants"
+            END,
             "updatedAt" = NOW()
       `;
 
       await tx.$executeRaw`
         UPDATE "Coupon"
-        SET "discountValue" = CASE WHEN "discountType" = 'FIXED' THEN GREATEST(1, ROUND(("discountValue" * ${factor})::numeric)::integer) ELSE "discountValue" END,
-            "minOrderAmount" = CASE WHEN "minOrderAmount" IS NOT NULL THEN ROUND(("minOrderAmount" * ${factor})::numeric)::integer ELSE NULL END,
-            "maxDiscountCap" = CASE WHEN "maxDiscountCap" IS NOT NULL THEN ROUND(("maxDiscountCap" * ${factor})::numeric)::integer ELSE NULL END,
+        SET "discountValue" = CASE WHEN "discountType" = 'FIXED' THEN GREATEST(0.01, ROUND(("discountValue" * ${factor})::numeric, 2)) ELSE "discountValue" END,
+            "minOrderAmount" = CASE WHEN "minOrderAmount" IS NOT NULL THEN ROUND(("minOrderAmount" * ${factor})::numeric, 2) ELSE NULL END,
+            "maxDiscountCap" = CASE WHEN "maxDiscountCap" IS NOT NULL THEN ROUND(("maxDiscountCap" * ${factor})::numeric, 2) ELSE NULL END,
             "updatedAt" = NOW()
       `;
     });
@@ -614,9 +739,10 @@ export async function createCategory(
   try {
     const name = String(data.name || '').trim();
     if (!name) return { success: false, error: 'Category name is required' };
-    const slug = data.slug
-      ? String(data.slug).trim()
+    const rawSlug = data.slug
+      ? String(data.slug).trim().toLowerCase()
       : name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '');
+    const slug = rawSlug || `category-${Date.now()}`;
 
     const created = await prisma.category.create({
       data: {
@@ -657,11 +783,18 @@ export async function updateCategory(
       deletedAtUpdate = null;
     }
 
+    if (data.name !== undefined && !String(data.name).trim()) {
+      return { success: false, error: 'Category name cannot be empty' };
+    }
+    if (data.slug !== undefined && !String(data.slug).trim()) {
+      return { success: false, error: 'Category slug cannot be empty' };
+    }
+
     await prisma.category.update({
       where: { id },
       data: {
-        name: data.name !== undefined ? String(data.name) : undefined,
-        slug: data.slug !== undefined ? String(data.slug) : undefined,
+        name: data.name !== undefined ? String(data.name).trim() : undefined,
+        slug: data.slug !== undefined ? String(data.slug).trim().toLowerCase() : undefined,
         image: data.image !== undefined ? (data.image ? String(data.image) : null) : undefined,
         description:
           data.description !== undefined
@@ -743,14 +876,26 @@ export async function createProduct(
 
     const originalPrice = data.originalPrice ? Number(data.originalPrice) : null;
     const discountPercent = Number(data.discountPercent) || 0;
-    let priceInside = Number(data.priceInside) || 0;
-    let priceOutside = Number(data.priceOutside) || 0;
+    let priceInside = Number(data.priceInside);
+    let priceOutside = Number(data.priceOutside);
+
+    if (
+      (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < 0)) ||
+      !Number.isFinite(discountPercent) ||
+      discountPercent < 0 ||
+      discountPercent > 100
+    ) {
+      return { success: false, error: 'Invalid discount percentage or original price' };
+    }
 
     // Only auto-derive prices from MSRP + discount if explicit prices weren't provided
-    if (originalPrice && discountPercent > 0 && priceInside <= 0) {
+    if (originalPrice && discountPercent > 0 && (!Number.isFinite(priceInside) || priceInside <= 0)) {
       priceInside = Math.round(originalPrice * (1 - discountPercent / 100));
     }
-    if (priceOutside <= 0) {
+    if (!Number.isFinite(priceInside) || priceInside < 0) {
+      return { success: false, error: 'Price Inside Valley must be a non-negative number' };
+    }
+    if (!Number.isFinite(priceOutside) || priceOutside <= 0) {
       priceOutside = priceInside;
     }
 
@@ -864,6 +1009,16 @@ export async function updateProduct(
       select: { stock: true },
     });
     if (!existing) return { success: false, error: 'Product not found' };
+
+    if (rest.priceInside !== undefined && (!Number.isFinite(Number(rest.priceInside)) || Number(rest.priceInside) < 0)) {
+      return { success: false, error: 'Price Inside Valley must be non-negative' };
+    }
+    if (rest.priceOutside !== undefined && (!Number.isFinite(Number(rest.priceOutside)) || Number(rest.priceOutside) < 0)) {
+      return { success: false, error: 'Price Outside Valley must be non-negative' };
+    }
+    if (rest.discountPercent !== undefined && (!Number.isFinite(Number(rest.discountPercent)) || Number(rest.discountPercent) < 0 || Number(rest.discountPercent) > 100)) {
+      return { success: false, error: 'Discount percentage must be between 0 and 100' };
+    }
 
     const nextStock =
       rest.stock !== undefined ? Math.max(0, Math.floor(Number(rest.stock) || 0)) : undefined;
@@ -1025,10 +1180,10 @@ export async function adjustProductStock(
     }
 
     const updated = await prisma.$transaction(async (tx) => {
-      const product = await tx.product.findUnique({
-        where: { id: productId },
-        select: { id: true, stock: true },
-      });
+      const lockedRows = await tx.$queryRaw<Array<{ id: string; stock: number }>>`
+        SELECT "id", "stock" FROM "Product" WHERE "id" = ${productId} FOR UPDATE
+      `;
+      const product = lockedRows[0];
       if (!product) throw new Error('NOT_FOUND');
 
       const nextStock = mode === 'DELTA' ? Math.max(0, product.stock + cleanVal) : Math.max(0, cleanVal);
@@ -1094,7 +1249,10 @@ export async function bulkUpdateProducts(
             : { isArchived: false, deletedAt: null };
 
     const res = await prisma.product.updateMany({
-      where: { id: { in: productIds } },
+      where: {
+        id: { in: productIds },
+        ...(action === 'ACTIVATE' ? { isArchived: false, isDeleted: false } : {}),
+      },
       data,
     });
 
@@ -1289,15 +1447,23 @@ export async function editReview(
   id: string,
   comment: string,
   rating: number
-): Promise<{ success: boolean }> {
+): Promise<{ success: boolean; error?: string }> {
   const admin = await verifyAdmin();
-  await prisma.review.update({ where: { id }, data: { comment, rating } });
+  const cleanComment = String(comment || '').trim();
+  const cleanRating = Math.min(5, Math.max(1, Math.round(Number(rating) || 5)));
+  if (!cleanComment) {
+    return { success: false, error: 'Review comment cannot be empty' };
+  }
+  await prisma.review.update({
+    where: { id },
+    data: { comment: cleanComment, rating: cleanRating },
+  });
   await recordAdminAuditLog({
     adminEmail: admin.email,
     action: 'REVIEW_EDITED',
     entityType: 'Review',
     entityId: id,
-    details: { rating },
+    details: { rating: cleanRating },
   });
   revalidateReviewPaths();
   return { success: true };
@@ -1679,10 +1845,17 @@ export async function createAdminOrder(
 ): Promise<{ success: boolean; id?: string; error?: string }> {
   const admin = await verifyAdmin();
   try {
-    const config = await prisma.siteConfig.findUnique({ where: { id: 1 } });
     const rawItems = Array.isArray(data.items) ? data.items : [];
     if (rawItems.length === 0) {
       return { success: false, error: 'At least one item is required' };
+    }
+
+    const normalizedPhone = normalizeNepalPhone(String(data.phone || ''));
+    if (!isValidNepalMobile(normalizedPhone)) {
+      return {
+        success: false,
+        error: 'Please enter a valid 10-digit Nepal mobile number (e.g. 98XXXXXXXX)',
+      };
     }
 
     const consolidatedMap = new Map<string, { productId: string; quantity: number }>();
@@ -1698,86 +1871,65 @@ export async function createAdminOrder(
 
     const itemsList = Array.from(consolidatedMap.values());
     const sortedProductIds = itemsList.map((i) => i.productId).sort();
-    const products = await prisma.product.findMany({
-      where: {
-        id: { in: sortedProductIds },
-        isArchived: false,
-        isDeleted: false,
-      },
-    });
-    const productMap = new Map(products.map((p) => [p.id, p]));
-
-    const orderItemsData: Array<{ productId: string; quantity: number; price: number }> = [];
-    let subtotal = 0;
-
-    for (const item of itemsList) {
-      const product = productMap.get(item.productId);
-      if (!product) throw new Error(`Product not found or archived: ${item.productId}`);
-
-      const normalized = normalizeProductPrices(product);
-      const unitPrice = data.isInsideValley ? normalized.priceInside : normalized.priceOutside;
-      subtotal = roundTwoDecimals(subtotal + unitPrice * item.quantity);
-
-      orderItemsData.push({
-        productId: item.productId,
-        quantity: item.quantity,
-        price: unitPrice,
-      });
-    }
-
-    let deliveryCharge = 0;
-    if (config) {
-      if (subtotal < (config.freeDeliveryThreshold || 5000)) {
-        deliveryCharge = data.isInsideValley
-          ? config.deliveryChargeInside || 0
-          : config.deliveryChargeOutside || 150;
-      }
-    }
-
     const paymentMethod = ['COD', 'QR_FONEPAY', 'QR_ESEWA', 'BANK_TRANSFER'].includes(
       String(data.paymentMethod)
     )
       ? String(data.paymentMethod)
       : 'COD';
-    const codFee = paymentMethod === 'COD' ? config?.codFee || 0 : 0;
-    const deliveryFeeTotal = deliveryCharge + codFee;
-    const finalTotal = roundTwoDecimals(subtotal + deliveryFeeTotal);
-    const normalizedPhone = normalizeNepalPhone(String(data.phone || ''));
 
+    let finalTotal = 0;
     const order = await prisma.$transaction(async (tx) => {
-      const movements: Array<{
-        productId: string;
-        delta: number;
-        previousStock: number;
-        newStock: number;
-        note: string;
-      }> = [];
+      const config = await getSiteConfigForAdmin();
+      const products = await tx.product.findMany({
+        where: {
+          id: { in: sortedProductIds },
+          isArchived: false,
+          isDeleted: false,
+        },
+      });
+      const productMap = new Map(products.map((p) => [p.id, p]));
 
-      for (const productId of sortedProductIds) {
-        const item = consolidatedMap.get(productId)!;
-        const rows = await tx.$queryRaw<Array<{ stock: number }>>`
-          UPDATE "Product"
-          SET "stock" = "stock" - ${item.quantity},
-              "totalOrdersCount" = "totalOrdersCount" + ${item.quantity},
-              "updatedAt" = NOW()
-          WHERE "id" = ${productId} AND "stock" >= ${item.quantity}
-          RETURNING "stock"
-        `;
-        if (!rows || rows.length === 0) {
-          throw new Error(
-            `Insufficient stock for product ${productMap.get(productId)?.name || productId}`
-          );
-        }
-        movements.push({
-          productId,
-          delta: -item.quantity,
-          previousStock: rows[0].stock + item.quantity,
-          newStock: rows[0].stock,
-          note: 'Manual admin order',
+      const orderItemsData: Array<{ productId: string; quantity: number; price: number }> = [];
+      let subtotal = 0;
+
+      for (const item of itemsList) {
+        const product = productMap.get(item.productId);
+        if (!product) throw new Error(`Product not found or archived: ${item.productId}`);
+
+        const normalized = normalizeProductPrices(product);
+        const baseUnit = data.isInsideValley ? normalized.priceInside : normalized.priceOutside;
+        const unitPrice = calculateDiscountedPrice(baseUnit, product, config);
+        subtotal = roundTwoDecimals(subtotal + unitPrice * item.quantity);
+
+        orderItemsData.push({
+          productId: item.productId,
+          quantity: item.quantity,
+          price: unitPrice,
         });
       }
 
-      // Bundle component deductions
+      let deliveryCharge = 0;
+      if (subtotal < (config.freeDeliveryThreshold || 5000)) {
+        deliveryCharge = data.isInsideValley
+          ? config.deliveryChargeInside || 0
+          : config.deliveryChargeOutside || 150;
+      }
+      const codFee = paymentMethod === 'COD' ? config.codFee || 0 : 0;
+      const deliveryFeeTotal = deliveryCharge + codFee;
+
+      const taxRate = config.taxRatePercent || 0;
+      let taxAmount = 0;
+      let extraTaxToAdd = 0;
+      if (taxRate > 0) {
+        if (config.taxIncludedInPrice) {
+          taxAmount = roundTwoDecimals(subtotal - subtotal / (1 + taxRate / 100));
+        } else {
+          taxAmount = roundTwoDecimals(subtotal * (taxRate / 100));
+          extraTaxToAdd = taxAmount;
+        }
+      }
+      finalTotal = roundTwoDecimals(subtotal + deliveryFeeTotal + extraTaxToAdd);
+
       const bundleMap = new Map<string, number>();
       for (const item of itemsList) {
         const product = productMap.get(item.productId);
@@ -1787,24 +1939,60 @@ export async function createAdminOrder(
           }
         }
       }
-      for (const bId of Array.from(bundleMap.keys()).sort()) {
-        const qty = bundleMap.get(bId) || 0;
-        const rows = await tx.$queryRaw<Array<{ stock: number }>>`
-          UPDATE "Product"
-          SET "stock" = "stock" - ${qty}, "updatedAt" = NOW()
-          WHERE "id" = ${bId} AND "stock" >= ${qty}
-          RETURNING "stock"
+
+      const allStockIds = Array.from(
+        new Set([...sortedProductIds, ...Array.from(bundleMap.keys())])
+      ).sort();
+
+      const movements: Array<{
+        productId: string;
+        delta: number;
+        previousStock: number;
+        newStock: number;
+        note: string;
+      }> = [];
+
+      for (const stockId of allStockIds) {
+        const mainQty = consolidatedMap.get(stockId)?.quantity || 0;
+        const bundleQty = bundleMap.get(stockId) || 0;
+        const totalQty = mainQty + bundleQty;
+        if (totalQty <= 0) continue;
+
+        const lockedRows = await tx.$queryRaw<Array<{ stock: number; name: string }>>`
+          SELECT "stock", "name" FROM "Product" WHERE "id" = ${stockId} FOR UPDATE
         `;
-        if (!rows || rows.length === 0) {
-          throw new Error('Insufficient stock for bundled item');
+        const locked = lockedRows[0];
+        if (!locked || locked.stock < totalQty) {
+          throw new Error(`Insufficient stock for product ${locked?.name || stockId}`);
         }
-        movements.push({
-          productId: bId,
-          delta: -qty,
-          previousStock: rows[0].stock + qty,
-          newStock: rows[0].stock,
-          note: 'Manual admin bundle component deduction',
+
+        const newStock = locked.stock - totalQty;
+        await tx.product.update({
+          where: { id: stockId },
+          data: {
+            stock: newStock,
+            ...(mainQty > 0 ? { totalOrdersCount: { increment: mainQty } } : {}),
+          },
         });
+
+        if (mainQty > 0) {
+          movements.push({
+            productId: stockId,
+            delta: -mainQty,
+            previousStock: locked.stock,
+            newStock: locked.stock - mainQty,
+            note: 'Manual admin order',
+          });
+        }
+        if (bundleQty > 0) {
+          movements.push({
+            productId: stockId,
+            delta: -bundleQty,
+            previousStock: locked.stock - mainQty,
+            newStock,
+            note: 'Manual admin bundle component deduction',
+          });
+        }
       }
 
       const created = await tx.order.create({
@@ -1825,7 +2013,7 @@ export async function createAdminOrder(
           notes: data.notes || null,
           subtotal,
           deliveryFee: deliveryFeeTotal,
-          taxAmount: 0,
+          taxAmount,
           total: finalTotal,
           ipAddress: 'admin_manual',
           idempotencyKey: `admin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1885,12 +2073,12 @@ const CouponInputSchema = z.object({
   code: z.string().trim().min(2).max(50),
   description: z.string().trim().max(300).optional().nullable(),
   discountType: z.enum(['PERCENTAGE', 'FIXED']),
-  discountValue: z.coerce.number().int().min(1),
+  discountValue: z.coerce.number().min(0.01),
   appliesToAll: z.boolean().default(true),
   productIds: z.array(z.string()).default([]),
   categoryIds: z.array(z.string()).default([]),
-  minOrderAmount: z.coerce.number().int().nonnegative().optional().nullable(),
-  maxDiscountCap: z.coerce.number().int().nonnegative().optional().nullable(),
+  minOrderAmount: z.coerce.number().nonnegative().optional().nullable(),
+  maxDiscountCap: z.coerce.number().nonnegative().optional().nullable(),
   usageLimit: z.coerce.number().int().positive().optional().nullable(),
   perUserLimit: z.coerce.number().int().nonnegative().optional().nullable(),
   startsAt: z.union([z.string(), z.date(), z.null()]).optional(),
@@ -1907,11 +2095,19 @@ export async function createCoupon(
       ...data,
       code: String(data?.code || '').trim().toUpperCase(),
     });
+    if (parsed.discountType === 'PERCENTAGE' && parsed.discountValue > 100) {
+      return { success: false, error: 'Percentage discount cannot exceed 100%' };
+    }
+    const startsAt = parsed.startsAt ? new Date(parsed.startsAt) : null;
+    const expiresAt = parsed.expiresAt ? new Date(parsed.expiresAt) : null;
+    if (startsAt && expiresAt && expiresAt < startsAt) {
+      return { success: false, error: 'Expiry date must be after start date' };
+    }
     const created = await prisma.coupon.create({
       data: {
         ...parsed,
-        startsAt: parsed.startsAt ? new Date(parsed.startsAt) : null,
-        expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null,
+        startsAt,
+        expiresAt,
       },
     });
     await recordAdminAuditLog({
@@ -1942,17 +2138,31 @@ export async function updateCoupon(
       ...data,
       ...(data?.code !== undefined ? { code: String(data.code).trim().toUpperCase() } : {}),
     });
+    if (
+      parsed.discountType === 'PERCENTAGE' &&
+      parsed.discountValue !== undefined &&
+      parsed.discountValue > 100
+    ) {
+      return { success: false, error: 'Percentage discount cannot exceed 100%' };
+    }
+    const nextStartsAt =
+      parsed.startsAt !== undefined ? (parsed.startsAt ? new Date(parsed.startsAt) : null) : undefined;
+    const nextExpiresAt =
+      parsed.expiresAt !== undefined
+        ? parsed.expiresAt
+          ? new Date(parsed.expiresAt)
+          : null
+        : undefined;
+    if (nextStartsAt && nextExpiresAt && nextExpiresAt < nextStartsAt) {
+      return { success: false, error: 'Expiry date must be after start date' };
+    }
 
     await prisma.coupon.update({
       where: { id },
       data: {
         ...parsed,
-        ...(parsed.startsAt !== undefined
-          ? { startsAt: parsed.startsAt ? new Date(parsed.startsAt) : null }
-          : {}),
-        ...(parsed.expiresAt !== undefined
-          ? { expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null }
-          : {}),
+        ...(nextStartsAt !== undefined ? { startsAt: nextStartsAt } : {}),
+        ...(nextExpiresAt !== undefined ? { expiresAt: nextExpiresAt } : {}),
       },
     });
     await recordAdminAuditLog({
@@ -2084,64 +2294,94 @@ export async function importProductsCsv(
       return { success: false, error: 'No product rows provided' };
     }
     const parsedRows = z.array(ProductCsvRowSchema).max(500).parse(rawRows);
-    let created = 0;
-    let updated = 0;
+    const { created, updated } = await prisma.$transaction(async (tx) => {
+      let createdCount = 0;
+      let updatedCount = 0;
 
-    for (const row of parsedRows) {
-      const slug = row.slug
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9-]+/g, '-')
-        .replace(/^-|-$/g, '');
-      if (!slug) continue;
+      for (const row of parsedRows) {
+        const slug = row.slug
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/^-|-$/g, '');
+        if (!slug) continue;
 
-      const parsedExpiry =
-        row.expiryDate && !Number.isNaN(Date.parse(row.expiryDate))
-          ? new Date(row.expiryDate)
-          : null;
+        const parsedExpiry =
+          row.expiryDate && !Number.isNaN(Date.parse(row.expiryDate))
+            ? new Date(row.expiryDate)
+            : null;
 
-      const existing = await prisma.product.findUnique({
-        where: { slug },
-        select: { id: true },
-      });
-
-      if (existing) {
-        await prisma.product.update({
-          where: { id: existing.id },
-          data: {
-            name: row.name.trim(),
-            ...(row.sku !== undefined ? { sku: row.sku.trim() || null } : {}),
-            priceInside: row.priceInside,
-            priceOutside: row.priceOutside,
-            ...(row.originalPrice !== undefined ? { originalPrice: row.originalPrice } : {}),
-            stock: row.stock,
-            ...(row.expiryDate !== undefined ? { expiryDate: parsedExpiry } : {}),
-            ...(row.isActive !== undefined ? { isActive: row.isActive } : {}),
-            ...(row.description ? { description: row.description.trim() } : {}),
-          },
+        const existing = await tx.product.findUnique({
+          where: { slug },
+          select: { id: true, stock: true },
         });
-        updated++;
-      } else {
-        await prisma.product.create({
-          data: {
-            slug,
-            name: row.name.trim(),
-            sku: row.sku?.trim() || null,
-            priceInside: row.priceInside,
-            priceOutside: row.priceOutside,
-            originalPrice: row.originalPrice ?? null,
-            stock: row.stock,
-            expiryDate: parsedExpiry,
-            isActive: row.isActive ?? true,
-            description: row.description?.trim() || `${row.name.trim()} — Luxe Moon Nepal`,
-            images: ['/products/shampoo.jpg'],
-            features: [],
-            benefits: [],
-          },
-        });
-        created++;
+
+        if (existing) {
+          await tx.product.update({
+            where: { id: existing.id },
+            data: {
+              name: row.name.trim(),
+              ...(row.sku !== undefined ? { sku: row.sku.trim() || null } : {}),
+              priceInside: row.priceInside,
+              priceOutside: row.priceOutside,
+              ...(row.originalPrice !== undefined ? { originalPrice: row.originalPrice } : {}),
+              stock: row.stock,
+              ...(row.expiryDate !== undefined ? { expiryDate: parsedExpiry } : {}),
+              ...(row.isActive !== undefined ? { isActive: row.isActive } : {}),
+              ...(row.description ? { description: row.description.trim() } : {}),
+            },
+          });
+          if (row.stock !== existing.stock) {
+            await tx.inventoryLog.create({
+              data: {
+                productId: existing.id,
+                delta: row.stock - existing.stock,
+                previousStock: existing.stock,
+                newStock: row.stock,
+                reason: 'CSV_IMPORT',
+                note: 'Stock updated via CSV import',
+                actorEmail: admin.email,
+              },
+            });
+          }
+          updatedCount++;
+        } else {
+          const createdProduct = await tx.product.create({
+            data: {
+              slug,
+              name: row.name.trim(),
+              sku: row.sku?.trim() || null,
+              priceInside: row.priceInside,
+              priceOutside: row.priceOutside,
+              originalPrice: row.originalPrice ?? null,
+              stock: row.stock,
+              expiryDate: parsedExpiry,
+              isActive: row.isActive ?? true,
+              description: row.description?.trim() || `${row.name.trim()} — Luxe Moon Nepal`,
+              images: ['/products/shampoo.jpg'],
+              features: [],
+              benefits: [],
+            },
+          });
+          if (row.stock > 0) {
+            await tx.inventoryLog.create({
+              data: {
+                productId: createdProduct.id,
+                delta: row.stock,
+                previousStock: 0,
+                newStock: row.stock,
+                reason: 'CSV_IMPORT',
+                note: 'Initial stock from CSV import',
+                actorEmail: admin.email,
+              },
+            });
+          }
+          createdCount++;
+        }
       }
-    }
+
+      return { created: createdCount, updated: updatedCount };
+    });
 
     await recordAdminAuditLog({
       adminEmail: admin.email,

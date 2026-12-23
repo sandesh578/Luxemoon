@@ -7,6 +7,7 @@ import { getSiteConfig } from '@/lib/settings-server';
 import { formatCurrency, normalizeCurrencyCode } from '@/lib/currency';
 import { decimalToNumber } from '@/lib/decimal';
 import { formatNepalDate } from '@/lib/nepal-time';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,7 @@ export default async function AdminUsersPage({
 }: {
   searchParams: Promise<{ search?: string; page?: string; status?: string; sort?: string }>;
 }) {
+  await requireAdminPage();
   const params = await searchParams;
   const search = (params.search || '').trim();
   const status = (params.status || 'ALL').toUpperCase();

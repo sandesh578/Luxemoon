@@ -12,12 +12,14 @@ export function SortDropdown() {
 
     const handleSortChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
         const params = new URLSearchParams(searchParams.toString());
+        params.delete('page');
         if (e.target.value) {
             params.set('sort', e.target.value);
         } else {
             params.delete('sort');
         }
-        router.push(`/shop?${params.toString()}`);
+        const qs = params.toString();
+        router.push(qs ? `/shop?${qs}` : '/shop');
     };
 
     return (

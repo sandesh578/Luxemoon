@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { SHIPPING_REGIONS } from '@/lib/region-data';
 
@@ -61,7 +61,13 @@ function inferProvinceDistrict(suggestion: AddressSuggestion): { province?: stri
   let district: string | undefined;
   for (const currentDistrict of districtPool) {
     const normalizedDistrict = normalizePlaceText(currentDistrict);
-    if (candidates.some((candidate) => candidate.includes(normalizedDistrict) || normalizedDistrict.includes(candidate))) {
+    if (
+      candidates.some(
+        (candidate) =>
+          candidate.includes(normalizedDistrict) ||
+          (candidate.length >= 4 && normalizedDistrict.includes(candidate))
+      )
+    ) {
       district = currentDistrict;
       break;
     }
@@ -108,6 +114,13 @@ export default function AddressAutocompleteField({
   const addressDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const addressCacheRef = useRef<Map<string, AddressSuggestion[]>>(new Map());
 
+  useEffect(() => {
+    return () => {
+      if (addressDebounceRef.current) clearTimeout(addressDebounceRef.current);
+      addressAbortRef.current?.abort();
+    };
+  }, []);
+
   const fetchAddressSuggestions = (query: string) => {
     if (addressDebounceRef.current) clearTimeout(addressDebounceRef.current);
 
@@ -151,7 +164,9 @@ export default function AddressAutocompleteField({
           setShowSuggestions(false);
         }
       } finally {
-        setIsAddressLoading(false);
+        if (addressAbortRef.current === controller) {
+          setIsAddressLoading(false);
+        }
       }
     }, 500);
   };

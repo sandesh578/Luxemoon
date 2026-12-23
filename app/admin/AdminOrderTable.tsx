@@ -320,6 +320,18 @@ export const AdminOrderTable = ({
     });
   };
 
+  const refreshOrderDetail = async (orderId: string) => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setDetailsByOrderId((prev) => ({ ...prev, [orderId]: data }));
+      }
+    } catch {
+      // Non-fatal refresh
+    }
+  };
+
   const toggleOrderDetails = async (orderId: string) => {
     const isCurrentlyExpanded = expandedOrderIds.has(orderId);
     setExpandedOrderIds((prev) => {
@@ -802,6 +814,9 @@ export const AdminOrderTable = ({
                             {order.items.map((item) => (
                               <div key={item.id} className="text-xs text-stone-600">
                                 <span className="font-bold">{item.quantity}x</span> {item.product.name}
+                                {item.variantLabel ? (
+                                  <span className="text-stone-400"> ({item.variantLabel})</span>
+                                ) : null}
                               </div>
                             ))}
                             {order._count.items > order.items.length && (
@@ -1126,7 +1141,10 @@ export const AdminOrderTable = ({
                                         key={item.id}
                                         className="text-xs bg-white border border-stone-200 rounded-lg p-2 flex items-center justify-between gap-2"
                                       >
-                                        <span className="text-stone-700 truncate">{item.product.name}</span>
+                                        <span className="text-stone-700 truncate">
+                                          {item.product.name}
+                                          {item.variantLabel ? ` (${item.variantLabel})` : ''}
+                                        </span>
                                         <span className="font-semibold text-stone-900 whitespace-nowrap">
                                           {item.quantity}x {formatPrice(item.price)}
                                         </span>
@@ -1185,8 +1203,12 @@ export const AdminOrderTable = ({
                                         onClick={async () => {
                                           setResendingId(order.id + '-SMS');
                                           const res = await resendNotification(order.id, 'SMS');
-                                          if (res.success) toast.success('SMS notification sent');
-                                          else toast.error(res.error || 'SMS notification failed');
+                                          if (res.success) {
+                                            toast.success('SMS notification sent');
+                                            await refreshOrderDetail(order.id);
+                                          } else {
+                                            toast.error(res.error || 'SMS notification failed');
+                                          }
                                           setResendingId(null);
                                         }}
                                         disabled={!!resendingId}
@@ -1204,8 +1226,12 @@ export const AdminOrderTable = ({
                                         onClick={async () => {
                                           setResendingId(order.id + '-EMAIL');
                                           const res = await resendNotification(order.id, 'EMAIL');
-                                          if (res.success) toast.success('Email notification sent');
-                                          else toast.error(res.error || 'Email notification failed');
+                                          if (res.success) {
+                                            toast.success('Email notification sent');
+                                            await refreshOrderDetail(order.id);
+                                          } else {
+                                            toast.error(res.error || 'Email notification failed');
+                                          }
                                           setResendingId(null);
                                         }}
                                         disabled={!!resendingId}

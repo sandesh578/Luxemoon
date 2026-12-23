@@ -35,13 +35,13 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
         if (timerRef.current) clearInterval(timerRef.current);
         if (slideCount <= 1) return;
         timerRef.current = setInterval(() => {
-            setCurrent((prev) => {
-                const next = (prev + 1) % slideCount;
-                scrollToIndex(next);
-                return next;
-            });
+            setCurrent((prev) => (prev + 1) % slideCount);
         }, 6000);
-    }, [slideCount, scrollToIndex]);
+    }, [slideCount]);
+
+    useEffect(() => {
+        scrollToIndex(current);
+    }, [current, scrollToIndex]);
 
     useEffect(() => {
         resetTimer();
@@ -93,11 +93,12 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                     const isActive = index === current;
                     const isFirst = index === 0;
                     const fallbackSrc = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-                    const desktopSrc = slide.image || fallbackSrc;
+                    const desktopSrc = slide.image || slide.mobileImage || fallbackSrc;
 
                     return (
                         <div
                             key={index}
+                            aria-hidden={!isActive}
                             className="w-full h-full flex-shrink-0 snap-center relative"
                         >
                             {slide.mobileImage ? (
@@ -168,6 +169,7 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                                     <div className="pt-1 sm:pt-2 md:pt-4 flex justify-center w-full">
                                         <Link
                                             href={slide.link || '/shop'}
+                                            tabIndex={isActive ? 0 : -1}
                                             className="inline-flex items-center justify-center gap-2 group/btn px-5 py-2 sm:px-7 sm:py-2.5 md:px-10 md:py-3.5 bg-white text-stone-900 font-bold rounded-full hover:bg-stone-100 hover:scale-105 transition-all shadow-xl text-[11px] sm:text-xs md:text-sm lg:text-base active:scale-95 border border-white/80"
                                         >
                                             {slide.buttonText || 'SHOP NOW'}

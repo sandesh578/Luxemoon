@@ -97,11 +97,11 @@ function CommunityVideoCard({
               absolute top-6 right-6 z-50 flex items-center gap-3 rounded-full bg-black/30 backdrop-blur-xl px-4 py-2 text-white border border-white/10 shadow-lg transition-opacity duration-300
               ${isActive || isHovered ? 'opacity-100' : 'opacity-0'}
             `}>
-              <button onClick={togglePlay} className="hover:scale-110 transition-transform p-1">
+              <button type="button" aria-label={isPaused ? 'Play video' : 'Pause video'} onClick={togglePlay} className="hover:scale-110 transition-transform p-1">
                 {isPaused ? <Play className="w-5 h-5 fill-current" /> : <Pause className="w-5 h-5 fill-current" />}
               </button>
               <div className="w-px h-4 bg-white/20" />
-              <button onClick={toggleMute} className="hover:scale-110 transition-transform p-1">
+              <button type="button" aria-label={isMuted ? 'Unmute video' : 'Mute video'} onClick={toggleMute} className="hover:scale-110 transition-transform p-1">
                 {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
               </button>
             </div>
@@ -230,7 +230,7 @@ export function CommunitySlider({
 
   useEffect(() => {
     if (!scrollRef.current || shouldCenterGroup) {
-      if (shouldCenterGroup) setActiveIndex(-1);
+      if (shouldCenterGroup) setActiveIndex(0);
       return;
     }
     const observer = new IntersectionObserver(
@@ -271,14 +271,18 @@ export function CommunitySlider({
       <div className="relative">
         {!shouldCenterGroup && (
           <div className="hidden md:block absolute inset-y-0 left-0 right-0 max-w-[95rem] mx-auto px-10 pointer-events-none z-30">
-            <button 
-              onClick={() => scroll('left')} 
+            <button
+              type="button"
+              aria-label="Scroll community stories left"
+              onClick={() => scroll('left')}
               className={`absolute left-0 top-[40%] w-14 h-14 rounded-full bg-white shadow-xl flex items-center justify-center hover:bg-stone-50 hover:scale-110 transition-all active:scale-95 pointer-events-auto border border-stone-100 ${!canScrollLeft ? 'opacity-0 invisible' : 'opacity-100 visible'}`}
             >
               <ChevronLeft className="w-7 h-7 text-stone-700" />
             </button>
-            <button 
-              onClick={() => scroll('right')} 
+            <button
+              type="button"
+              aria-label="Scroll community stories right"
+              onClick={() => scroll('right')}
               className={`absolute right-0 top-[40%] w-14 h-14 rounded-full bg-white shadow-xl flex items-center justify-center hover:bg-stone-50 hover:scale-110 transition-all active:scale-95 pointer-events-auto border border-stone-100 ${!canScrollRight ? 'opacity-0 invisible' : 'opacity-100 visible'}`}
             >
               <ChevronRight className="w-7 h-7 text-stone-700" />

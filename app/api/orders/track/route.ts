@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { decimalToNumber } from '@/lib/decimal';
+import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
 import { normalizeNepalPhone } from '@/lib/nepal-validation';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 
@@ -89,7 +89,7 @@ export async function GET(req: Request) {
       subtotal: decimalToNumber(order.subtotal),
       deliveryFee: decimalToNumber(order.deliveryFee),
       taxAmount: decimalToNumber(order.taxAmount),
-      couponDiscount: order.couponDiscount ? decimalToNumber(order.couponDiscount) : null,
+      couponDiscount: decimalToNumberOrNull(order.couponDiscount),
       total: decimalToNumber(order.total),
       items: order.items.map((item) => ({
         ...item,

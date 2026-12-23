@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
+import { getUserSession } from '@/lib/auth';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 import { getSiteConfig } from '@/lib/settings-server';
 
@@ -67,23 +68,51 @@ export async function POST(req: Request) {
       );
     }
 
-    // Product & category scoping validation
-    if (!coupon.appliesToAll && (coupon.productIds.length > 0 || coupon.categoryIds.length > 0)) {
-      const hasMatchingProduct = data.itemIds.some((id) => coupon.productIds.includes(id));
-      let hasMatchingCategory = false;
+    if (coupon.perUserLimit !== null && coupon.perUserLimit > 0) {
+      const userSession = await getUserSession().catch(() => null);
+      if (userSession?.userId) {
+        const priorUses = await prisma.order.count({
+          where: {
+            couponId: coupon.id,
+            status: { not: 'CANCELLED' },
+            userId: userSession.userId,
+          },
+        });
+        if (priorUses >= coupon.perUserLimit) {
+          return NextResponse.json(
+            { error: 'You have already reached the usage limit for this coupon.' },
+            { status: 400 }
+          );
+        }
+      }
+    }
 
-      if (!hasMatchingProduct && coupon.categoryIds.length > 0 && data.itemIds.length > 0) {
-        const matched = await prisma.product.findFirst({
+    // Product & category scoping validation
+    let eligibleProductIds: string[] = coupon.productIds;
+    if (!coupon.appliesToAll) {
+      if (coupon.productIds.length === 0 && coupon.categoryIds.length === 0) {
+        return NextResponse.json(
+          { error: 'This coupon does not apply to the items in your cart.' },
+          { status: 400 }
+        );
+      }
+
+      const matchedByProduct = data.itemIds.filter((id) => coupon.productIds.includes(id));
+      let matchedByCategory: string[] = [];
+
+      if (coupon.categoryIds.length > 0 && data.itemIds.length > 0) {
+        const matchedProducts = await prisma.product.findMany({
           where: {
             id: { in: data.itemIds },
             categoryId: { in: coupon.categoryIds },
           },
           select: { id: true },
         });
-        hasMatchingCategory = Boolean(matched);
+        matchedByCategory = matchedProducts.map((p) => p.id);
       }
 
-      if (!hasMatchingProduct && !hasMatchingCategory) {
+      eligibleProductIds = Array.from(new Set([...matchedByProduct, ...matchedByCategory]));
+      if (eligibleProductIds.length === 0) {
         return NextResponse.json(
           { error: 'This coupon does not apply to the items in your cart.' },
           { status: 400 }
@@ -98,7 +127,7 @@ export async function POST(req: Request) {
       discountType: coupon.discountType,
       discountValue: coupon.discountValue,
       appliesToAll: coupon.appliesToAll,
-      productIds: coupon.productIds,
+      productIds: eligibleProductIds,
       categoryIds: coupon.categoryIds,
       minOrderAmount: coupon.minOrderAmount,
       maxDiscountCap: coupon.maxDiscountCap,

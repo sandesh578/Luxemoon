@@ -8,6 +8,7 @@ import { translate, type Locale, DEFAULT_LOCALE } from '@/lib/i18n';
 import { unstable_cache } from 'next/cache';
 import { formatCurrency } from '@/lib/currency';
 import { getSiteConfig } from '@/lib/settings-server';
+import { isDiscountActive } from '@/lib/settings';
 import { sanitizeAdminHtml } from '@/lib/sanitize-admin-html';
 import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
 
@@ -179,6 +180,7 @@ const getCachedHomepageData = unstable_cache(
       currencyCode: config.currencyCode,
       storeName: config.storeName,
       whatsappNumber: config.whatsappNumber,
+      whatsappOrderEnabled: config.whatsappOrderEnabled,
       whatsappTemplates: config.whatsappTemplates,
       freeDeliveryThreshold: config.freeDeliveryThreshold,
       estimatedDeliveryInside: config.estimatedDeliveryInside,
@@ -245,6 +247,7 @@ async function HomeContent({ locale }: { locale: Locale }) {
     currencyCode: cachedCurrencyCode,
     storeName,
     whatsappNumber,
+    whatsappOrderEnabled,
     whatsappTemplates,
     freeDeliveryThreshold,
     estimatedDeliveryInside,
@@ -362,7 +365,7 @@ async function HomeContent({ locale }: { locale: Locale }) {
             <StaggerContainer className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 md:gap-10">
               {nanoplastiaProducts.map((p, i) => {
                 const derivedDiscount =
-                  p.discountPercent && p.discountPercent > 0
+                  p.discountPercent && p.discountPercent > 0 && isDiscountActive(p.discountStart, p.discountEnd)
                     ? p.discountPercent
                     : p.originalPrice && p.originalPrice > p.priceInside
                     ? Math.max(1, Math.round(((p.originalPrice - p.priceInside) / p.originalPrice) * 100))
@@ -525,14 +528,16 @@ async function HomeContent({ locale }: { locale: Locale }) {
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-            <a
-              href={nepalWhatsAppUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-7 py-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
-            >
-              <MessageCircle className="w-5 h-5" /> Order on WhatsApp
-            </a>
+            {whatsappOrderEnabled !== false && (
+              <a
+                href={nepalWhatsAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-7 py-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
+              >
+                <MessageCircle className="w-5 h-5" /> Order on WhatsApp
+              </a>
+            )}
             <Link
               href="/products/nano-botox-3-step-combo"
               className="px-7 py-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap"

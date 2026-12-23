@@ -61,11 +61,11 @@ export default function SignupPage() {
       setTimeout(() => {
         window.location.href = '/account';
       }, 700);
+      return;
     } catch {
       setError('Network error. Please try again.');
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   return (

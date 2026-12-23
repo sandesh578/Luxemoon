@@ -85,41 +85,76 @@ export default function AdminReviewsClient({
 
     const handleApprove = async (id: string) => {
         const result = await approveReview(id);
-        if (result.success) toast.success('Review approved');
+        if (result.success) {
+            toast.success('Review approved');
+            router.refresh();
+        } else {
+            toast.error('Failed to approve review');
+        }
     };
 
     const handleReject = async (id: string) => {
         const result = await rejectReview(id);
-        if (result.success) toast.success('Review rejected');
+        if (result.success) {
+            toast.success('Review rejected');
+            router.refresh();
+        } else {
+            toast.error('Failed to reject review');
+        }
     };
 
     const handleDelete = async () => {
         if (!deleteTarget) return;
         const result = await deleteReview(deleteTarget);
-        if (result.success) toast.success('Review deleted');
+        if (result.success) {
+            toast.success('Review deleted');
+            router.refresh();
+        } else {
+            toast.error('Failed to delete review');
+        }
         setDeleteTarget(null);
     };
 
     const handleToggleVerified = async (id: string, current: boolean) => {
         const result = await toggleVerifiedPurchase(id, !current);
-        if (result.success) toast.success(current ? 'Unverified' : 'Marked as verified purchase');
+        if (result.success) {
+            toast.success(current ? 'Unverified' : 'Marked as verified purchase');
+            router.refresh();
+        } else {
+            toast.error('Failed to update verification status');
+        }
     };
 
     const handleToggleVisibility = async (id: string, current: boolean) => {
         const result = await toggleReviewVisibility(id, !current);
-        if (result.success) toast.success(!current ? 'Review hidden' : 'Review visible');
+        if (result.success) {
+            toast.success(!current ? 'Review hidden' : 'Review visible');
+            router.refresh();
+        } else {
+            toast.error('Failed to update review visibility');
+        }
     };
 
     const handleToggleFeatured = async (id: string, current: boolean) => {
         const result = await toggleReviewFeatured(id, !current);
-        if (result.success) toast.success(!current ? 'Marked as featured' : 'Removed from featured');
+        if (result.success) {
+            toast.success(!current ? 'Marked as featured' : 'Removed from featured');
+            router.refresh();
+        } else {
+            toast.error('Failed to update featured flag');
+        }
     };
 
     const handleEditSave = async () => {
         if (!editTarget) return;
         const result = await editReview(editTarget.id, editTarget.comment, editTarget.rating);
-        if (result.success) toast.success('Review updated');
-        setEditTarget(null);
+        if (result.success) {
+            toast.success('Review updated');
+            router.refresh();
+            setEditTarget(null);
+        } else {
+            toast.error('Review comment cannot be empty');
+        }
     };
 
     return (

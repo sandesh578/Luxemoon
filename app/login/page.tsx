@@ -12,7 +12,7 @@ export default function LoginPage() {
   const resetToken = useMemo(() => searchParams.get('reset') || '', [searchParams]);
   const redirectTarget = useMemo(() => {
     const raw = searchParams.get('redirect') || '';
-    return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/account';
+    return raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\') ? raw : '/account';
   }, [searchParams]);
 
   const [email, setEmail] = useState('');
@@ -61,11 +61,11 @@ export default function LoginPage() {
       setTimeout(() => {
         window.location.href = redirectTarget;
       }, 700);
+      return;
     } catch {
       setError('Network error. Please try again.');
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   const handleReset = async (event: React.FormEvent) => {
@@ -99,11 +99,11 @@ export default function LoginPage() {
       setTimeout(() => {
         window.location.href = '/login';
       }, 900);
+      return;
     } catch {
       setError('Network error. Please try again.');
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   return (

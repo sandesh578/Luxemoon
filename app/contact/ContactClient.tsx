@@ -15,11 +15,11 @@ interface ContactConfig {
 }
 
 const formSchema = z.object({
-    name: z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
-    email: z.string().email('Invalid email address').optional().or(z.literal('')),
-    phone: z.string().min(10, 'Telephone must be at least 10 numbers').max(15, 'Telephone is too long'),
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
+    email: z.string().trim().email('Invalid email address').optional().or(z.literal('')),
+    phone: z.string().trim().regex(/^(?:\+?\d{1,4}[- \s]?)?(\d{7,15})$/, 'Must be a valid phone number'),
     subject: z.enum(['Order Issue', 'Product Query', 'Collaboration', 'Other']),
-    message: z.string().min(10, 'Message must be at least 10 characters').max(2000, 'Message is too long')
+    message: z.string().trim().min(10, 'Message must be at least 10 characters').max(2000, 'Message is too long')
 });
 
 type FormData = z.infer<typeof formSchema>;

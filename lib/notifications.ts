@@ -62,7 +62,7 @@ const DEFAULT_SMS_TEMPLATES: Record<string, string> = {
 function replacePlaceholders(template: string, vars: Record<string, string>): string {
   let result = template;
   for (const [key, value] of Object.entries(vars)) {
-    result = result.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), value);
+    result = result.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), () => value);
   }
   return result;
 }
@@ -123,7 +123,7 @@ export async function sendOrderStatusNotification(
     trackingNumber: safeTrackingNumber,
     trackingInfo,
     estimatedDelivery: escapeHtml(estimatedDelivery),
-    total: ctx.total ? `${escapeHtml(config.currencyCode)} ${ctx.total.toLocaleString()}` : '',
+    total: typeof ctx.total === 'number' ? `${escapeHtml(config.currencyCode)} ${ctx.total.toLocaleString('en-US')}` : '',
     reason: escapeHtml(ctx.rejectionReason || 'No reason provided'),
   };
 
@@ -133,7 +133,7 @@ export async function sendOrderStatusNotification(
     trackingNumber: ctx.trackingNumber || '',
     trackingInfoSms,
     estimatedDelivery,
-    total: ctx.total ? `${config.currencyCode} ${ctx.total.toLocaleString()}` : '',
+    total: typeof ctx.total === 'number' ? `${config.currencyCode} ${ctx.total.toLocaleString('en-US')}` : '',
     reason: ctx.rejectionReason || 'No reason provided',
   };
 
@@ -213,7 +213,7 @@ export async function sendOrderNotificationEmail(order: {
   const shortId = escapeHtml(order.id.slice(-8).toUpperCase());
 
   try {
-    await resend.emails.send({
+    const { error } = await resend.emails.send({
       from: `Luxe Moon Orders <${fromEmail}>`,
       to: [adminRecipient],
       subject: `New Order #${shortId} from ${order.customerName}`,
@@ -221,10 +221,15 @@ export async function sendOrderNotificationEmail(order: {
         <h1>New Order Received</h1>
         <p><strong>Customer:</strong> ${escapeHtml(order.customerName)}</p>
         <p><strong>Phone:</strong> ${escapeHtml(order.phone)}</p>
-        <p><strong>Total:</strong> NPR ${order.total.toLocaleString()}</p>
+        <p><strong>Total:</strong> NPR ${order.total.toLocaleString('en-US')}</p>
         <p><a href="${escapeHtml(siteUrl)}/admin">View in Dashboard</a></p>
       `,
     });
+    if (error) {
+      logger.error('Email sending failed', error, { orderId: order.id });
+      await recordNotificationLog(order.id, 'EMAIL', 'FAILED', error.message || JSON.stringify(error));
+      return;
+    }
     await recordNotificationLog(order.id, 'EMAIL', 'SUCCESS');
   } catch (error) {
     logger.error('Email sending failed', error, { orderId: order.id });
@@ -237,7 +242,7 @@ async function sendEmail(
   toEmail: string,
   subject: string,
   html: string,
-  fromEmail: string
+  replyToEmail: string
 ): Promise<boolean> {
   const resend = getResendClient();
   if (!resend) {
@@ -246,14 +251,20 @@ async function sendEmail(
     return false;
   }
 
-  const sender = process.env.RESEND_FROM_EMAIL || fromEmail;
+  const sender = process.env.RESEND_FROM_EMAIL || 'orders@luxemoonbeauty.com';
   try {
-    await resend.emails.send({
+    const { error } = await resend.emails.send({
       from: `Luxe Moon <${sender}>`,
+      reply_to: replyToEmail || undefined,
       to: [toEmail],
       subject,
       html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;">${html}<hr style="margin-top:20px;border:none;border-top:1px solid #eee;"/><p style="font-size:12px;color:#999;">Luxe Moon</p></div>`,
     });
+    if (error) {
+      logger.error('Status email failed', error, { orderId });
+      await recordNotificationLog(orderId, 'EMAIL', 'FAILED', error.message || JSON.stringify(error));
+      return false;
+    }
     await recordNotificationLog(orderId, 'EMAIL', 'SUCCESS');
     return true;
   } catch (error) {

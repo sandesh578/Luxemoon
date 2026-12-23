@@ -5,12 +5,13 @@
  */
 import { SignJWT, jwtVerify } from "jose";
 
-const secretKey = process.env.JWT_SECRET;
-if (!secretKey) {
-    throw new Error("Missing required environment variable: JWT_SECRET");
+function getJwtKey(): Uint8Array {
+    const secretKey = process.env.JWT_SECRET;
+    if (!secretKey) {
+        throw new Error("Missing required environment variable: JWT_SECRET");
+    }
+    return new TextEncoder().encode(secretKey);
 }
-
-const key = new TextEncoder().encode(secretKey);
 
 export async function encrypt(payload: Record<string, unknown>) {
     return encryptWithExpiration(payload, "24h");
@@ -21,11 +22,11 @@ export async function encryptWithExpiration(payload: Record<string, unknown>, ex
         .setProtectedHeader({ alg: "HS256" })
         .setIssuedAt()
         .setExpirationTime(expiration)
-        .sign(key);
+        .sign(getJwtKey());
 }
 
 export async function decrypt(input: string): Promise<Record<string, unknown>> {
-    const { payload } = await jwtVerify(input, key, {
+    const { payload } = await jwtVerify(input, getJwtKey(), {
         algorithms: ["HS256"],
     });
     return payload as Record<string, unknown>;

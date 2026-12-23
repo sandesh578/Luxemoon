@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getUserSession } from '@/lib/auth';
+import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
+import { isValidRegionArea } from '@/lib/region-data';
 
 const AddressBodySchema = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -49,6 +51,20 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const normalizedPhone = normalizeNepalPhone(d.phone);
+    if (!isValidNepalMobile(normalizedPhone)) {
+      return NextResponse.json(
+        { error: 'Please enter a valid 10-digit Nepal mobile number (e.g. 98XXXXXXXX).' },
+        { status: 400 }
+      );
+    }
+    if (!isValidRegionArea(d.province, d.district)) {
+      return NextResponse.json(
+        { error: 'Selected district does not match the selected province.' },
+        { status: 400 }
+      );
+    }
+
     const newAddress = await prisma.$transaction(async (tx) => {
       const existingCount = await tx.address.count({ where: { userId: session.userId } });
       if (existingCount >= 20) {
@@ -67,7 +83,7 @@ export async function POST(request: Request) {
         data: {
           userId: session.userId,
           fullName: d.fullName,
-          phone: d.phone,
+          phone: normalizedPhone,
           province: d.province,
           district: d.district,
           city: d.city,
@@ -108,6 +124,26 @@ export async function PUT(request: Request) {
     });
     if (!existing) return NextResponse.json({ error: 'Address not found' }, { status: 404 });
 
+    let nextPhone: string | undefined;
+    if (rest.phone !== undefined) {
+      nextPhone = normalizeNepalPhone(rest.phone);
+      if (!isValidNepalMobile(nextPhone)) {
+        return NextResponse.json(
+          { error: 'Please enter a valid 10-digit Nepal mobile number (e.g. 98XXXXXXXX).' },
+          { status: 400 }
+        );
+      }
+    }
+
+    const nextProvince = rest.province ?? existing.province;
+    const nextDistrict = rest.district ?? existing.district;
+    if ((rest.province !== undefined || rest.district !== undefined) && !isValidRegionArea(nextProvince, nextDistrict)) {
+      return NextResponse.json(
+        { error: 'Selected district does not match the selected province.' },
+        { status: 400 }
+      );
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
       if (isDefault && !existing.isDefault) {
         await tx.address.updateMany({
@@ -116,11 +152,11 @@ export async function PUT(request: Request) {
         });
       }
 
-      return tx.address.update({
+      const saved = await tx.address.update({
         where: { id },
         data: {
           ...(rest.fullName !== undefined && { fullName: rest.fullName }),
-          ...(rest.phone !== undefined && { phone: rest.phone }),
+          ...(nextPhone !== undefined && { phone: nextPhone }),
           ...(rest.province !== undefined && { province: rest.province }),
           ...(rest.district !== undefined && { district: rest.district }),
           ...(rest.city !== undefined && { city: rest.city }),
@@ -131,6 +167,21 @@ export async function PUT(request: Request) {
           ...(isDefault !== undefined && { isDefault }),
         },
       });
+
+      if (isDefault === false && existing.isDefault) {
+        const replacement = await tx.address.findFirst({
+          where: { userId: session.userId, id: { not: id } },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (replacement) {
+          await tx.address.update({
+            where: { id: replacement.id },
+            data: { isDefault: true },
+          });
+        }
+      }
+
+      return saved;
     });
 
     return NextResponse.json(updated);

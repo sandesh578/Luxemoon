@@ -59,6 +59,9 @@ export default function AdminMessagesClient({
         const res = await bulkUpdateMessages(selectedIds, action);
         if (res.success) {
             toast.success(`${res.count ?? selectedIds.length} messages updated`);
+            if (action === 'DELETE' && selectedMessage && selectedIds.includes(selectedMessage.id)) {
+                setSelectedMessage(null);
+            }
             setSelectedIds([]);
             router.refresh();
         } else {
@@ -95,7 +98,9 @@ export default function AdminMessagesClient({
             const res = await toggleMessageResolved(id, !currentStatus);
             if (res.success) {
                 setMessages(prev => prev.map(m => m.id === id ? { ...m, isResolved: !currentStatus } : m));
+                setSelectedMessage(prev => prev?.id === id ? { ...prev, isResolved: !currentStatus } : prev);
                 toast.success(`Message marked as ${!currentStatus ? 'Resolved' : 'Unresolved'}`);
+                router.refresh();
             } else {
                 toast.error(res.error || 'Failed to update message');
             }

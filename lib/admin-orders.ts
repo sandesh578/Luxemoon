@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { decimalToNumber } from './decimal';
+import { normalizeNepalPhone } from './nepal-validation';
 
 export interface AdminOrderFilterParams {
   page?: number;
@@ -109,12 +110,14 @@ export function buildAdminOrderWhere(filters: AdminOrderFilterParams): Prisma.Or
 
   const q = filters.search?.trim();
   if (q) {
-    const cleanPhone = q.replace(/\D/g, '');
+    const normalizedPhone = normalizeNepalPhone(q);
+    const rawDigits = normalizedPhone || q.replace(/\D/g, '');
+    const isPhoneQuery = rawDigits.length >= 6 || /^\+?[\d\s\-()]+$/.test(q);
     where.OR = [
       { customerName: { contains: q, mode: 'insensitive' } },
       { district: { contains: q, mode: 'insensitive' } },
       { id: { contains: q.replace(/^#/, ''), mode: 'insensitive' } },
-      { phone: { contains: cleanPhone || q } },
+      ...(isPhoneQuery && rawDigits ? [{ phone: { contains: rawDigits } }] : []),
     ];
   }
 
@@ -141,8 +144,12 @@ export async function queryAdminOrders(filters: AdminOrderFilterParams): Promise
   pageSize: number;
   totalPages: number;
 }> {
-  const pageSize = Math.min(100, Math.max(10, Number(filters.pageSize) || 25));
-  const requestedPage = Math.max(1, Number(filters.page) || 1);
+  const rawSize = Number(filters.pageSize);
+  const pageSize = Number.isFinite(rawSize) ? Math.min(100, Math.max(10, Math.trunc(rawSize))) : 25;
+  const rawPage = Number(filters.page);
+  const requestedPage = Number.isFinite(rawPage)
+    ? Math.min(10000, Math.max(1, Math.trunc(rawPage)))
+    : 1;
   const where = buildAdminOrderWhere(filters);
   const orderBy = buildAdminOrderSort(filters.sort);
 

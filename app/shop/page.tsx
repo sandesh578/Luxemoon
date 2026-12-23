@@ -139,7 +139,7 @@ export default async function ShopPage({
   }
 
   let orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ isFeatured: 'desc' }, { createdAt: 'desc' }];
-  if (filter === 'bestsellers' || sort === 'bestselling') {
+  if (sort === 'bestselling') {
     orderBy = [{ totalOrdersCount: 'desc' }, { createdAt: 'desc' }];
   } else if (sort === 'price_asc') {
     orderBy = [{ priceInside: 'asc' }, { createdAt: 'desc' }];
@@ -147,6 +147,8 @@ export default async function ShopPage({
     orderBy = [{ priceInside: 'desc' }, { createdAt: 'desc' }];
   } else if (sort === 'newest') {
     orderBy = [{ createdAt: 'desc' }];
+  } else if (filter === 'bestsellers') {
+    orderBy = [{ totalOrdersCount: 'desc' }, { createdAt: 'desc' }];
   }
 
   const [config, productsRaw, totalCount, categories] = await Promise.all([

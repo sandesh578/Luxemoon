@@ -31,6 +31,11 @@ export function ProfileDropdown({ open, onClose, isMobile }: ProfileDropdownProp
       await fetch('/api/auth/logout', { method: 'POST' });
     } finally {
       clearCachedSession();
+      try {
+        localStorage.removeItem('lm_wishlist');
+      } catch {
+        // Ignore storage error
+      }
       emitSessionChanged({ authenticated: false });
       onClose();
       router.push('/');

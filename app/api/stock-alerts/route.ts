@@ -47,18 +47,40 @@ export async function POST(req: Request) {
     }
 
     const product = await prisma.product.findFirst({
-      where: { id: parsed.data.productId, isActive: true, isDeleted: false },
+      where: {
+        id: parsed.data.productId,
+        isActive: true,
+        isArchived: false,
+        isDraft: false,
+        isDeleted: false,
+      },
       select: { id: true },
     });
     if (!product) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
+    const normalizedEmail = isEmail ? contact.toLowerCase() : null;
+    const contactPhone = isPhone ? normalizedPhone : null;
+
+    const existingAlert = await prisma.stockAlert.findFirst({
+      where: {
+        productId: product.id,
+        notifiedAt: null,
+        ...(normalizedEmail ? { email: normalizedEmail } : { phone: contactPhone }),
+      },
+      select: { id: true },
+    });
+
+    if (existingAlert) {
+      return NextResponse.json({ success: true, id: existingAlert.id, duplicate: true }, { status: 200 });
+    }
+
     const alert = await prisma.stockAlert.create({
       data: {
         productId: product.id,
-        email: isEmail ? contact.toLowerCase() : null,
-        phone: isPhone ? normalizedPhone : null,
+        email: normalizedEmail,
+        phone: contactPhone,
       },
       select: { id: true, productId: true, createdAt: true },
     });

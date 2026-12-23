@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { InventoryClient } from './InventoryClient';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,7 @@ export default async function AdminInventoryPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  await requireAdminPage();
   const sp = await searchParams;
   const tab = sp.tab === 'ledger' ? 'ledger' : sp.tab === 'alerts' ? 'alerts' : 'levels';
   const q = (sp.q || '').trim();

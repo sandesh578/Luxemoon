@@ -13,6 +13,11 @@ import {
   sanitizeWhatsAppTemplatesInput,
 } from '../lib/whatsapp';
 import { getCloudinaryConfig } from '../lib/cloudinary';
+import { getClientIp } from '../lib/rate-limit';
+import { formatCurrency } from '../lib/currency';
+import { isCoreUrbanArea } from '../lib/region-data';
+import { serializeStorefrontProduct } from '../lib/storefront-products';
+import { calculateDiscountedPrice } from '../lib/settings';
 
 // 1. Nepal phone normalization & validation
 assert.equal(normalizeNepalPhone('+977 9841234567'), '9841234567');
@@ -136,18 +141,78 @@ const os = require('node:os');
 const path = require('node:path');
 
 const tmpEnvDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-env-'));
+const savedAuthEnv = {
+  ADMIN_EMAIL: process.env.ADMIN_EMAIL,
+  ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
+  JWT_SECRET: process.env.JWT_SECRET,
+};
 try {
+  delete process.env.ADMIN_EMAIL;
+  delete process.env.ADMIN_PASSWORD;
+  delete process.env.JWT_SECRET;
   const lines = buildProductionEnvLines({
     ADMIN_EMAIL: 'admin@luxemoonnepal.com',
     ADMIN_PASSWORD: 'Test@#2026$Secret',
     JWT_SECRET: 'abc#123$xyz_98765432109876543210',
   });
   fs.writeFileSync(path.join(tmpEnvDir, '.env.production'), lines.join('\n') + '\n', 'utf8');
-  const loaded = loadEnvConfig(tmpEnvDir, false);
+  const loaded = loadEnvConfig(tmpEnvDir, false, undefined, true);
   assert.equal(loaded.parsedEnv.ADMIN_PASSWORD, 'Test@#2026$Secret');
   assert.equal(loaded.parsedEnv.JWT_SECRET, 'abc#123$xyz_98765432109876543210');
 } finally {
+  Object.entries(savedAuthEnv).forEach(([k, v]) => {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  });
   fs.rmSync(tmpEnvDir, { recursive: true, force: true });
 }
+
+// 7. Security, region, currency, and single-discount invariants
+const spoofReq = new Request('https://example.com', {
+  headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.99' },
+});
+assert.equal(getClientIp(spoofReq), '203.0.113.99');
+
+const cfReq = new Request('https://example.com', {
+  headers: { 'cloudfront-viewer-address': '198.51.100.42:54321', 'x-forwarded-for': '1.2.3.4' },
+});
+assert.equal(getClientIp(cfReq), '198.51.100.42');
+
+assert.equal(isCoreUrbanArea('Kathmandu'), true);
+assert.equal(isCoreUrbanArea('Kaski'), false);
+assert.equal(formatCurrency(100000, 'NPR'), 'NPR 100,000');
+assert.equal(formatCurrency(12.5, 'USD'), '$ 12.50');
+
+const serialized = serializeStorefrontProduct(
+  {
+    id: 'p1',
+    slug: 's1',
+    name: 'Shampoo',
+    images: [],
+    priceInside: 1000,
+    priceOutside: 1200,
+    originalPrice: null,
+    stock: 10,
+    isFeatured: false,
+    isNew: false,
+    isBestSeller: false,
+    discountPercent: 0,
+    discountFixed: null,
+    discountStart: null,
+    discountEnd: null,
+    totalOrdersCount: 0,
+    createdAt: new Date(),
+  },
+  { globalDiscountPercent: 10, allowStacking: false }
+);
+assert.equal(serialized.priceInside, 900);
+assert.equal(serialized.basePriceInside, 1000);
+assert.equal(
+  calculateDiscountedPrice(serialized.basePriceInside, serialized, {
+    globalDiscountPercent: 10,
+    allowStacking: false,
+  }),
+  900
+);
 
 console.log('Nepal commerce & WhatsApp unit tests passed.');

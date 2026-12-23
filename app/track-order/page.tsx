@@ -18,6 +18,7 @@ interface TrackedOrder {
   courierName: string | null;
   trackingNumber: string | null;
   rejectionReason: string | null;
+  returnReason?: string | null;
   isInsideValley: boolean;
   province: string;
   district: string;
@@ -186,7 +187,9 @@ export default function TrackOrderPage() {
                 <XCircle className="w-5 h-5 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold">Status: {order.status}</p>
-                  {order.rejectionReason && <p className="text-xs mt-1">{order.rejectionReason}</p>}
+                  {(order.rejectionReason || order.returnReason) && (
+                    <p className="text-xs mt-1">{order.rejectionReason || order.returnReason}</p>
+                  )}
                 </div>
               </div>
             ) : (

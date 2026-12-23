@@ -18,6 +18,7 @@ import { getSiteConfig } from '@/lib/settings-server';
 import { RevenueChart, type DailyMetric } from '@/components/admin/RevenueChart';
 import { queryAdminOrders } from '@/lib/admin-orders';
 import { getNepalDateKey, getNepalTodayStart } from '@/lib/nepal-time';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,6 +68,7 @@ async function get30DaySalesSeries(sinceUtc: Date): Promise<DailyMetric[]> {
 }
 
 export default async function AdminDashboard() {
+  await requireAdminPage();
   const todayStart = getNepalTodayStart();
   const thirtyDaysAgo = new Date(todayStart.getTime() - 29 * 24 * 60 * 60 * 1000);
 
@@ -328,7 +330,7 @@ export default async function AdminDashboard() {
               <div className="flex items-center gap-2">
                 {outOfStockCount > 0 && (
                   <Link
-                    href="/admin/inventory?status=out_of_stock"
+                    href="/admin/inventory?stockFilter=OUT"
                     className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold hover:bg-red-200 transition-colors"
                   >
                     {outOfStockCount} out

@@ -10,11 +10,11 @@ const getCachedSitemapData = unstable_cache(
   async () => {
     const [products, categories] = await Promise.all([
       prisma.product.findMany({
-        where: { isActive: true, isArchived: false, isDraft: false },
+        where: { isActive: true, isArchived: false, isDraft: false, isDeleted: false },
         select: { slug: true, updatedAt: true }
       }),
       prisma.category.findMany({
-        where: { isActive: true, isArchived: false },
+        where: { isActive: true, isArchived: false, deletedAt: null },
         select: { slug: true, updatedAt: true }
       }),
     ]);
@@ -25,7 +25,7 @@ const getCachedSitemapData = unstable_cache(
 );
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.luxemoonbeauty.com';
+  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.luxemoonbeauty.com').replace(/\/$/, '');
 
   const { products, categories } = await getCachedSitemapData();
 

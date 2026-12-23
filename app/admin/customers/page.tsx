@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Search, ChevronLeft, ChevronRight, UserX } from 'lucide-react';
 import { addToBlacklist, removeFromBlacklist } from '../actions';
 import { formatNepalDate } from '@/lib/nepal-time';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,7 @@ export default async function AdminCustomers({
 }: {
   searchParams: Promise<{ search?: string; page?: string }>;
 }) {
+  await requireAdminPage();
   const params = await searchParams;
   const search = (params.search || '').trim();
   const rawPage = Number.parseInt(params.page || '1', 10);

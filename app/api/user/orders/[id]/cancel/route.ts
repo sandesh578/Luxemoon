@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getUserSession } from '@/lib/auth';
 
@@ -23,8 +24,30 @@ export async function POST(
         : 'Cancelled by customer';
 
     const result = await prisma.$transaction(async (tx) => {
-      const order = await tx.order.findFirst({
-        where: { id, userId: session.userId },
+      const transition = await tx.order.updateMany({
+        where: { id, userId: session.userId, status: 'PENDING' },
+        data: {
+          status: 'CANCELLED',
+          rejectionReason: reason,
+        },
+      });
+
+      if (transition.count === 0) {
+        const existing = await tx.order.findFirst({
+          where: { id, userId: session.userId },
+          select: { status: true },
+        });
+        if (!existing) {
+          return { error: 'Order not found', status: 404 as const };
+        }
+        return {
+          error: 'Only PENDING orders can be cancelled online. Please contact support for assistance.',
+          status: 400 as const,
+        };
+      }
+
+      const order = await tx.order.findUnique({
+        where: { id },
         include: {
           items: {
             include: {
@@ -38,17 +61,19 @@ export async function POST(
         return { error: 'Order not found', status: 404 as const };
       }
 
-      if (order.status !== 'PENDING') {
-        return {
-          error: 'Only PENDING orders can be cancelled online. Please contact support for assistance.',
-          status: 400 as const,
-        };
-      }
-
-      // Restore product stock + bundle components deterministically
+      // Restore product + variant + bundle component stock deterministically
       const restoreMap = new Map<string, number>();
+      const variantRestoreByProduct = new Map<string, Map<string, number>>();
       for (const item of order.items) {
         restoreMap.set(item.productId, (restoreMap.get(item.productId) || 0) + item.quantity);
+        if (item.variantLabel) {
+          let vMap = variantRestoreByProduct.get(item.productId);
+          if (!vMap) {
+            vMap = new Map<string, number>();
+            variantRestoreByProduct.set(item.productId, vMap);
+          }
+          vMap.set(item.variantLabel, (vMap.get(item.variantLabel) || 0) + item.quantity);
+        }
         if (item.product.isBundle && item.product.bundleItemIds.length > 0) {
           for (const bId of item.product.bundleItemIds) {
             restoreMap.set(bId, (restoreMap.get(bId) || 0) + item.quantity);
@@ -58,27 +83,48 @@ export async function POST(
 
       for (const productId of Array.from(restoreMap.keys()).sort()) {
         const qty = restoreMap.get(productId) || 0;
-        const rows = await tx.$queryRaw<Array<{ stock: number }>>`
-          UPDATE "Product"
-          SET "stock" = "stock" + ${qty},
-              "updatedAt" = NOW()
-          WHERE "id" = ${productId}
-          RETURNING "stock"
+        const lockedRows = await tx.$queryRaw<
+          Array<{ stock: number; variants: Prisma.JsonValue | null }>
+        >`
+          SELECT "stock", "variants" FROM "Product" WHERE "id" = ${productId} FOR UPDATE
         `;
-        if (rows[0]) {
-          await tx.inventoryLog.create({
-            data: {
-              productId,
-              orderId: order.id,
-              delta: qty,
-              previousStock: rows[0].stock - qty,
-              newStock: rows[0].stock,
-              reason: 'ORDER_CANCELLED',
-              note: reason,
-              actorEmail: session.email,
-            },
-          });
+        const locked = lockedRows[0];
+        if (!locked) continue;
+
+        let nextVariants: Prisma.InputJsonValue | undefined;
+        const vRestore = variantRestoreByProduct.get(productId);
+        if (vRestore && Array.isArray(locked.variants)) {
+          nextVariants = (locked.variants as Array<Record<string, unknown>>).map((v) => {
+            if (!v || typeof v !== 'object') return v;
+            const addQty = typeof v.name === 'string' ? vRestore.get(v.name) || 0 : 0;
+            if (addQty > 0 && typeof v.stock === 'number') {
+              return { ...v, stock: v.stock + addQty };
+            }
+            return v;
+          }) as unknown as Prisma.InputJsonValue;
         }
+
+        const newStock = locked.stock + qty;
+        await tx.product.update({
+          where: { id: productId },
+          data: {
+            stock: newStock,
+            ...(nextVariants !== undefined ? { variants: nextVariants } : {}),
+          },
+        });
+
+        await tx.inventoryLog.create({
+          data: {
+            productId,
+            orderId: order.id,
+            delta: qty,
+            previousStock: locked.stock,
+            newStock,
+            reason: 'ORDER_CANCELLED',
+            note: reason,
+            actorEmail: session.email,
+          },
+        });
       }
 
       if (order.couponId) {
@@ -87,14 +133,6 @@ export async function POST(
           data: { usageCount: { decrement: 1 } },
         });
       }
-
-      await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: 'CANCELLED',
-          rejectionReason: reason,
-        },
-      });
 
       return { success: true, status: 200 as const };
     });

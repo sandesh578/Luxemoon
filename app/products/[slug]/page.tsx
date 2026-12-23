@@ -16,7 +16,7 @@ export const dynamicParams = true;
 export async function generateStaticParams() {
   try {
     const products = await prisma.product.findMany({
-      where: { isActive: true, isArchived: false, isDraft: false },
+      where: { isActive: true, isArchived: false, isDraft: false, isDeleted: false },
       select: { slug: true },
     });
 
@@ -90,7 +90,7 @@ const getProduct = (slug: string) => unstable_cache(
 const getUnavailableSuggestions = unstable_cache(
   async () => {
     const products = await prisma.product.findMany({
-      where: { isActive: true, isArchived: false, isDraft: false },
+      where: { isActive: true, isArchived: false, isDraft: false, isDeleted: false },
       select: { id: true, slug: true, name: true, priceInside: true, originalPrice: true, images: true },
       take: 4,
       // fallback if orderItems count fails
@@ -112,7 +112,14 @@ const getRelatedProducts = (productId: string, categoryId: string | null) => uns
     if (!categoryId) return [];
 
     const related = await prisma.product.findMany({
-      where: { categoryId, isActive: true, isArchived: false, isDraft: false, NOT: { id: productId } },
+      where: {
+        categoryId,
+        isActive: true,
+        isArchived: false,
+        isDraft: false,
+        isDeleted: false,
+        NOT: { id: productId },
+      },
       select: {
         id: true,
         slug: true,
@@ -120,6 +127,10 @@ const getRelatedProducts = (productId: string, categoryId: string | null) => uns
         priceInside: true,
         priceOutside: true,
         originalPrice: true,
+        discountPercent: true,
+        discountFixed: true,
+        discountStart: true,
+        discountEnd: true,
         stock: true,
         images: true,
       },
@@ -132,6 +143,8 @@ const getRelatedProducts = (productId: string, categoryId: string | null) => uns
         priceInside: Number(r.priceInside),
         priceOutside: Number(r.priceOutside),
         originalPrice: r.originalPrice ? Number(r.originalPrice) : null,
+        discountStart: r.discountStart ? String(r.discountStart) : null,
+        discountEnd: r.discountEnd ? String(r.discountEnd) : null,
     }));
   },
   ['related-products', productId, categoryId || 'none'],
@@ -153,14 +166,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     openGraph: {
       title,
       description,
-      images: [image],
+      ...(image ? { images: [image] } : {}),
       type: 'website',
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [image],
+      ...(image ? { images: [image] } : {}),
     }
   };
 }
@@ -171,7 +184,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   
   // Serialize queries to avoid Prisma connection pool exhaustion during build
   const product = await getProduct(slug);
-  if (!product) notFound();
+  if (!product || product.isDeleted) notFound();
 
   const config = await getSiteConfig();
   

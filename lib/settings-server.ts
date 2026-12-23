@@ -127,11 +127,27 @@ async function _getSiteConfigReadOnly() {
   }
 }
 
-export const getSiteConfig = unstable_cache(
+function toDateOrNull(value: Date | string | null | undefined): Date | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+const _getCachedSiteConfig = unstable_cache(
   async () => _getSiteConfigReadOnly(),
   ["site-config"],
   { revalidate: 300, tags: ["config"] }
 );
+
+export async function getSiteConfig(): Promise<SiteConfig> {
+  const config = await _getCachedSiteConfig();
+  return {
+    ...config,
+    globalDiscountStart: toDateOrNull(config.globalDiscountStart),
+    globalDiscountEnd: toDateOrNull(config.globalDiscountEnd),
+  };
+}
 
 export async function getSiteConfigForAdmin() {
   return getOrCreateSiteConfig();

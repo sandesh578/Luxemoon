@@ -42,7 +42,11 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
   const [session, setSession] = useState<SessionState>({ authenticated: false });
   const [loadingSession, setLoadingSession] = useState(true);
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [reviewMediaModal, setReviewMediaModal] = useState<{ images: string[]; index: number } | null>(null);
+  const [reviewMediaModal, setReviewMediaModal] = useState<{
+    images: string[];
+    index: number;
+    video?: string | null;
+  } | null>(null);
   const [reviewRatingFilter, setReviewRatingFilter] = useState<number | 'all'>('all');
   const [reviewMediaOnly, setReviewMediaOnly] = useState(false);
   const [reviewSort, setReviewSort] = useState<'recent' | 'highest' | 'lowest'>('recent');
@@ -171,9 +175,13 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
         const formData = new FormData();
         formData.append('file', file);
         formData.append('signature', signatureData.signature);
-        formData.append('timestamp', signatureData.timestamp);
+        formData.append('timestamp', String(signatureData.timestamp));
         formData.append('api_key', signatureData.apiKey);
         formData.append('folder', signatureData.folder);
+        formData.append(
+          'allowed_formats',
+          Array.isArray(signatureData.allowedFormats) ? signatureData.allowedFormats.join(',') : ''
+        );
 
         const uploadResponse = await fetch(
           `https://api.cloudinary.com/v1_1/${signatureData.cloudName}/${signatureData.resourceType}/upload`,
@@ -340,27 +348,29 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
         </div>
       )}
 
+      {standardReviews.length > 0 && (
+        <div className="mb-6 flex flex-wrap items-center gap-3">
+          <select value={reviewSort} onChange={(event) => { setReviewSort(event.target.value as 'recent' | 'highest' | 'lowest'); setReviewPage(1); }} className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
+            <option value="recent">Most Recent</option>
+            <option value="highest">Highest Rated</option>
+            <option value="lowest">Lowest Rated</option>
+          </select>
+          <select value={reviewRatingFilter} onChange={(event) => { setReviewRatingFilter(event.target.value === 'all' ? 'all' : Number(event.target.value)); setReviewPage(1); }} className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
+            <option value="all">All Ratings</option>
+            <option value="5">5 Stars</option>
+            <option value="4">4 Stars</option>
+            <option value="3">3 Stars</option>
+            <option value="2">2 Stars</option>
+            <option value="1">1 Star</option>
+          </select>
+          <button type="button" onClick={() => { setReviewMediaOnly((value) => !value); setReviewPage(1); }} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${reviewMediaOnly ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-stone-200 bg-white text-stone-600'}`}>
+            Media Only
+          </button>
+        </div>
+      )}
+
       {filteredStandardReviews.length > 0 ? (
         <div className="mb-24 space-y-12">
-          <div className="flex flex-wrap items-center gap-3">
-            <select value={reviewSort} onChange={(event) => setReviewSort(event.target.value as 'recent' | 'highest' | 'lowest')} className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
-              <option value="recent">Most Recent</option>
-              <option value="highest">Highest Rated</option>
-              <option value="lowest">Lowest Rated</option>
-            </select>
-            <select value={reviewRatingFilter} onChange={(event) => setReviewRatingFilter(event.target.value === 'all' ? 'all' : Number(event.target.value))} className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
-              <option value="all">All Ratings</option>
-              <option value="5">5 Stars</option>
-              <option value="4">4 Stars</option>
-              <option value="3">3 Stars</option>
-              <option value="2">2 Stars</option>
-              <option value="1">1 Star</option>
-            </select>
-            <button type="button" onClick={() => setReviewMediaOnly((value) => !value)} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${reviewMediaOnly ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-stone-200 bg-white text-stone-600'}`}>
-              Media Only
-            </button>
-          </div>
-
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {paginatedReviews.map((review) => (
               <div key={review.id} className="group flex flex-col rounded-3xl border border-stone-100 bg-white p-8 shadow-sm transition-all duration-300 hover:shadow-xl">
@@ -390,9 +400,14 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
                       </button>
                     ))}
                     {review.video && (
-                      <div className="relative flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-stone-900">
+                      <button
+                        type="button"
+                        aria-label="Play review video"
+                        onClick={() => setReviewMediaModal({ images: [], index: 0, video: review.video })}
+                        className="relative flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-stone-900 hover:bg-stone-800 transition-colors"
+                      >
                         <Play className="h-6 w-6 text-white" />
-                      </div>
+                      </button>
                     )}
                   </div>
                 )}
@@ -423,6 +438,20 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
           <p className="font-medium italic text-stone-500">
             {standardReviews.length > 0 ? 'No reviews match your filters yet.' : 'No reviews yet. Be the first to share the Luxe Moon glow!'}
           </p>
+          {standardReviews.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setReviewRatingFilter('all');
+                setReviewMediaOnly(false);
+                setReviewSort('recent');
+                setReviewPage(1);
+              }}
+              className="mt-4 rounded-xl border border-stone-200 bg-white px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
       )}
 
@@ -525,7 +554,7 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
                 {reviewForm.images.map((image, index) => (
                   <div key={index} className="group relative h-24 w-24 overflow-hidden rounded-2xl border border-stone-100 shadow-sm">
                     <Image src={optimizeImage(image)} alt="" fill className="object-cover" />
-                    <button type="button" aria-label="Remove uploaded image" onClick={() => setReviewForm((previous) => ({ ...previous, images: previous.images.filter((_, currentIndex) => currentIndex !== index) }))} className="absolute right-1 top-1 rounded-full bg-white/90 p-1 shadow-md opacity-0 transition-opacity group-hover:opacity-100">
+                    <button type="button" aria-label="Remove uploaded image" onClick={() => setReviewForm((previous) => ({ ...previous, images: previous.images.filter((_, currentIndex) => currentIndex !== index) }))} className="absolute right-1 top-1 rounded-full bg-white/90 p-1 shadow-md opacity-100 md:opacity-0 transition-opacity group-hover:opacity-100">
                       <Plus className="h-4 w-4 rotate-45" />
                     </button>
                   </div>
@@ -534,7 +563,7 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
                 {reviewForm.video && (
                   <div className="group relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl bg-stone-900 shadow-sm">
                     <Play className="h-8 w-8 text-white" />
-                    <button type="button" aria-label="Remove uploaded video" onClick={() => setReviewForm((previous) => ({ ...previous, video: null }))} className="absolute right-1 top-1 rounded-full bg-white/90 p-1 shadow-md opacity-0 transition-opacity group-hover:opacity-100">
+                    <button type="button" aria-label="Remove uploaded video" onClick={() => setReviewForm((previous) => ({ ...previous, video: null }))} className="absolute right-1 top-1 rounded-full bg-white/90 p-1 shadow-md opacity-100 md:opacity-0 transition-opacity group-hover:opacity-100">
                       <Plus className="h-4 w-4 rotate-45" />
                     </button>
                   </div>
@@ -597,10 +626,20 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
             x
           </button>
           <div className="relative w-full max-w-3xl" onClick={(event) => event.stopPropagation()}>
-            <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/15">
-              <Image src={optimizeImage(reviewMediaModal.images[reviewMediaModal.index])} alt="Review media" fill sizes="90vw" className="bg-black object-contain" />
+            <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/15 bg-black flex items-center justify-center">
+              {reviewMediaModal.video ? (
+                <video
+                  src={reviewMediaModal.video}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="max-h-full w-full rounded-2xl object-contain"
+                />
+              ) : (
+                <Image src={optimizeImage(reviewMediaModal.images[reviewMediaModal.index])} alt="Review media" fill sizes="90vw" className="bg-black object-contain" />
+              )}
             </div>
-            {reviewMediaModal.images.length > 1 && (
+            {!reviewMediaModal.video && reviewMediaModal.images.length > 1 && (
               <>
                 <button type="button" onClick={() => setReviewMediaModal((previous) => previous ? ({ ...previous, index: (previous.index - 1 + previous.images.length) % previous.images.length }) : previous)} className="absolute left-2 top-1/2 h-10 w-10 -translate-y-1/2 rounded-full bg-white/80 text-stone-900">
                   <ChevronLeft className="mx-auto h-5 w-5" />

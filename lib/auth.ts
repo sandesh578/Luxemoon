@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { encrypt, decrypt } from './auth-edge';
 import { prisma } from './prisma';
 
@@ -36,6 +37,17 @@ export async function verifyAdmin(): Promise<AdminSession> {
   const session = await getSession();
   if (!session) {
     throw new Error('Unauthorized');
+  }
+  return session;
+}
+
+/**
+ * Guard admin Server Component pages with redirect fallback if middleware was bypassed.
+ */
+export async function requireAdminPage(): Promise<AdminSession> {
+  const session = await getSession();
+  if (!session) {
+    redirect('/admin/login');
   }
   return session;
 }

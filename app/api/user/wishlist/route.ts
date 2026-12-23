@@ -29,6 +29,12 @@ export async function GET() {
             isActive: true,
             isArchived: true,
             isDraft: true,
+            isDeleted: true,
+            discountPercent: true,
+            discountFixed: true,
+            discountStart: true,
+            discountEnd: true,
+            variants: true,
           },
         },
       },
@@ -36,7 +42,7 @@ export async function GET() {
 
     return NextResponse.json({
       items: items
-        .filter((i) => i.product.isActive && !i.product.isArchived && !i.product.isDraft)
+        .filter((i) => i.product.isActive && !i.product.isArchived && !i.product.isDraft && !i.product.isDeleted)
         .map((i) => ({
           id: i.id,
           productId: i.productId,
@@ -46,6 +52,8 @@ export async function GET() {
             priceInside: decimalToNumber(i.product.priceInside),
             priceOutside: decimalToNumber(i.product.priceOutside),
             originalPrice: decimalToNumberOrNull(i.product.originalPrice),
+            discountStart: i.product.discountStart?.toISOString() ?? null,
+            discountEnd: i.product.discountEnd?.toISOString() ?? null,
           },
         })),
     });
@@ -65,8 +73,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'productId is required' }, { status: 400 });
     }
 
-    const exists = await prisma.product.findUnique({
-      where: { id: productId },
+    const exists = await prisma.product.findFirst({
+      where: {
+        id: productId,
+        isActive: true,
+        isArchived: false,
+        isDraft: false,
+        isDeleted: false,
+      },
       select: { id: true },
     });
     if (!exists) {

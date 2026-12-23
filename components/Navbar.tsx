@@ -124,12 +124,24 @@ export const Navbar = () => {
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
-    const applyMatch = () => setIsMobileViewport(media.matches);
+    const applyMatch = () => {
+      setIsMobileViewport(media.matches);
+      if (!media.matches) setMobileOpen(false);
+    };
     applyMatch();
 
     media.addEventListener('change', applyMatch);
     return () => media.removeEventListener('change', applyMatch);
   }, []);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSearchOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [searchOpen]);
 
   useEffect(() => {
     if (!isMobileViewport) return;
@@ -166,6 +178,11 @@ export const Navbar = () => {
     } finally {
       const nextSession = { authenticated: false };
       clearCachedSession();
+      try {
+        localStorage.removeItem('lm_wishlist');
+      } catch {
+        // Ignore storage error
+      }
       emitSessionChanged(nextSession);
       setSession(nextSession);
       setMobileOpen(false);
@@ -189,7 +206,7 @@ export const Navbar = () => {
       <header className="sticky top-0 z-50 w-full flex flex-col">
         {config.noticeBarEnabled && config.noticeBarText && (
           <div className="bg-stone-900 text-amber-50 text-[10px] md:text-sm font-bold tracking-widest text-center py-2.5 px-4 uppercase overflow-hidden relative group">
-            <div className={`whitespace-nowrap inline-block ${!config.noticeBarStill ? 'animate-marquee' : ''}`}>
+            <div className={config.noticeBarStill ? 'whitespace-normal' : 'whitespace-nowrap inline-block animate-marquee'}>
               <span className="inline-flex gap-8 items-center px-4">
                 {config.noticeBarText}
                 {!config.noticeBarStill && (
