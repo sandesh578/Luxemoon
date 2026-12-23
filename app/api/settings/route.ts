@@ -6,5 +6,10 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const config = await getSiteConfig();
-  return NextResponse.json(config);
+  const {
+    emailNotificationsEnabled: _emailFlags,
+    smsNotificationsEnabled: _smsFlags,
+    ...publicConfig
+  } = config;
+  return NextResponse.json(publicConfig);
 }

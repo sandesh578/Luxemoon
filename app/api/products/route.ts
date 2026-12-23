@@ -1,19 +1,21 @@
 import { NextResponse } from 'next/server';
 import { unstable_cache } from 'next/cache';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { decimalToNumber } from '@/lib/decimal';
+import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
 import { logger } from '@/lib/logger';
+import { getSession } from '@/lib/auth';
 
 export const runtime = 'nodejs';
-export const revalidate = 60;
 
-const getCachedProducts = unstable_cache(
+const getCachedDefaultProducts = unstable_cache(
   async () =>
     prisma.product.findMany({
       where: {
         isActive: true,
         isArchived: false,
         isDraft: false,
+        isDeleted: false,
       },
       select: {
         id: true,
@@ -21,31 +23,218 @@ const getCachedProducts = unstable_cache(
         slug: true,
         priceInside: true,
         priceOutside: true,
+        originalPrice: true,
+        stock: true,
         images: true,
         isFeatured: true,
+        isNew: true,
+        isBestSeller: true,
       },
       orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+      take: 60,
     }),
-  ['api-products-list'],
+  ['api-products-list-v2'],
   { revalidate: 300, tags: ['products'] }
 );
 
-export async function GET() {
+export async function GET(req: Request) {
   const startedAt = Date.now();
   try {
-    const products = await getCachedProducts();
-    const payload = products.map((product) => ({
-      ...product,
-      priceInside: decimalToNumber(product.priceInside),
-      priceOutside: decimalToNumber(product.priceOutside),
-    }));
+    const { searchParams } = new URL(req.url);
+    const suggest = searchParams.get('suggest') === '1';
+    const paginated = searchParams.get('paginated') === '1' || searchParams.has('page') || searchParams.has('q');
+    const includeAll = searchParams.get('includeAll') === '1';
 
-    logger.info('api.products.success', { durationMs: Date.now() - startedAt, count: products.length });
-    return NextResponse.json(payload, {
-      headers: {
-        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+    if (includeAll) {
+      const admin = await getSession();
+      if (!admin) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    }
+
+    // Fast lightweight autocomplete suggestions
+    if (suggest) {
+      const q = (searchParams.get('q') || '').trim();
+      if (q.length < 1) {
+        return NextResponse.json({ suggestions: [] });
+      }
+      const matches = await prisma.product.findMany({
+        where: {
+          isActive: true,
+          isArchived: false,
+          isDraft: false,
+          isDeleted: false,
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { slug: { contains: q, mode: 'insensitive' } },
+            { tags: { has: q.toLowerCase() } },
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          priceInside: true,
+          priceOutside: true,
+          images: true,
+          stock: true,
+        },
+        orderBy: [{ totalOrdersCount: 'desc' }, { isFeatured: 'desc' }],
+        take: 8,
+      });
+
+      return NextResponse.json(
+        {
+          suggestions: matches.map((p) => ({
+            ...p,
+            priceInside: decimalToNumber(p.priceInside),
+            priceOutside: decimalToNumber(p.priceOutside),
+          })),
+        },
+        {
+          headers: {
+            'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+          },
+        }
+      );
+    }
+
+    if (!paginated && !includeAll) {
+      const products = await getCachedDefaultProducts();
+      const payload = products.map((product) => ({
+        ...product,
+        priceInside: decimalToNumber(product.priceInside),
+        priceOutside: decimalToNumber(product.priceOutside),
+        originalPrice: decimalToNumberOrNull(product.originalPrice),
+      }));
+
+      logger.info('api.products.success', { durationMs: Date.now() - startedAt, count: products.length });
+      return NextResponse.json(payload, {
+        headers: {
+          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+        },
+      });
+    }
+
+    // Paginated DB search & filtering (supports 10,000+ products smoothly)
+    const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
+    const pageSize = Math.min(60, Math.max(1, Number.parseInt(searchParams.get('pageSize') || '24', 10) || 24));
+    const q = (searchParams.get('q') || '').trim();
+    const category = (searchParams.get('category') || '').trim();
+    const filter = (searchParams.get('filter') || '').trim();
+    const sort = (searchParams.get('sort') || 'newest').trim();
+    const inStock = searchParams.get('inStock') === '1';
+    const minPrice = Number(searchParams.get('minPrice'));
+    const maxPrice = Number(searchParams.get('maxPrice'));
+
+    const where: Prisma.ProductWhereInput = includeAll
+      ? { isDeleted: false, isArchived: false }
+      : {
+          isActive: true,
+          isArchived: false,
+          isDraft: false,
+          isDeleted: false,
+        };
+
+    if (q) {
+      where.OR = [
+        { name: { contains: q, mode: 'insensitive' } },
+        { slug: { contains: q, mode: 'insensitive' } },
+        { sku: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
+        { tags: { has: q.toLowerCase() } },
+      ];
+    }
+
+    if (category && category !== 'ALL') {
+      where.OR = undefined; // preserve q filter inside AND
+      const categoryClause: Prisma.ProductWhereInput = {
+        OR: [{ categoryId: category }, { category: { slug: category } }],
+      };
+      where.AND = Array.isArray(where.AND) ? [...where.AND, categoryClause] : [categoryClause];
+      if (q) {
+        where.AND.push({
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { slug: { contains: q, mode: 'insensitive' } },
+            { sku: { contains: q, mode: 'insensitive' } },
+            { description: { contains: q, mode: 'insensitive' } },
+          ],
+        });
+      }
+    }
+
+    if (filter === 'featured') where.isFeatured = true;
+    else if (filter === 'new') where.isNew = true;
+    else if (filter === 'bestsellers') where.isBestSeller = true;
+
+    if (inStock) {
+      where.stock = { gt: 0 };
+    }
+
+    if (Number.isFinite(minPrice) && minPrice > 0) {
+      where.priceInside = { ...(where.priceInside as object), gte: minPrice };
+    }
+    if (Number.isFinite(maxPrice) && maxPrice > 0) {
+      where.priceInside = { ...(where.priceInside as object), lte: maxPrice };
+    }
+
+    let orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ createdAt: 'desc' }];
+    if (sort === 'price_asc') orderBy = [{ priceInside: 'asc' }, { createdAt: 'desc' }];
+    else if (sort === 'price_desc') orderBy = [{ priceInside: 'desc' }, { createdAt: 'desc' }];
+    else if (sort === 'bestselling') orderBy = [{ totalOrdersCount: 'desc' }, { createdAt: 'desc' }];
+    else if (sort === 'featured') orderBy = [{ isFeatured: 'desc' }, { createdAt: 'desc' }];
+
+    const [totalCount, rows] = await Promise.all([
+      prisma.product.count({ where }),
+      prisma.product.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          sku: true,
+          priceInside: true,
+          priceOutside: true,
+          originalPrice: true,
+          stock: true,
+          images: true,
+          isFeatured: true,
+          isNew: true,
+          isBestSeller: true,
+          discountPercent: true,
+          discountFixed: true,
+          discountStart: true,
+          discountEnd: true,
+          category: { select: { id: true, name: true, slug: true } },
+        },
+      }),
+    ]);
+
+    return NextResponse.json(
+      {
+        products: rows.map((p) => ({
+          ...p,
+          priceInside: decimalToNumber(p.priceInside),
+          priceOutside: decimalToNumber(p.priceOutside),
+          originalPrice: decimalToNumberOrNull(p.originalPrice),
+        })),
+        totalCount,
+        page,
+        pageSize,
+        totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
       },
-    });
+      {
+        headers: {
+          'Cache-Control': includeAll
+            ? 'private, no-store'
+            : 'public, s-maxage=60, stale-while-revalidate=300',
+        },
+      }
+    );
   } catch (error) {
     logger.error('api.products.failed', error, { durationMs: Date.now() - startedAt });
     return NextResponse.json({ error: 'Failed to fetch products' }, { status: 500 });

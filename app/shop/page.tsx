@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { Prisma } from '@prisma/client';
 import { unstable_cache } from 'next/cache';
 import { Suspense } from 'react';
 import { getSiteConfig } from '@/lib/settings-server';
@@ -10,13 +11,10 @@ import {
 } from '@/lib/storefront-products';
 import { ShopClient } from './ShopClient';
 
-// ─── ISR: page is now STATIC ─────────────────────────────────────────────────
-// Sort/filter moved entirely to ShopClient (client-side, instant, no DB call).
-// ShopClient uses useSearchParams() which requires a <Suspense> boundary here —
-// without Suspense, Next.js 15 would opt the entire page into ƒ Dynamic mode.
 export const revalidate = 60;
 
-// ─── Skeleton shown while ShopClient JS hydrates ─────────────────────────────
+const PAGE_SIZE = 24;
+
 function ShopSkeleton() {
   return (
     <div className="min-h-screen bg-[#FDFCFB] animate-pulse">
@@ -41,49 +39,147 @@ function ShopSkeleton() {
   );
 }
 
-const getCachedShopData = unstable_cache(
+const getCachedDefaultShopPage = unstable_cache(
   async () => {
-    const [config, productsRaw, categories] = await Promise.all([
+    const [config, productsRaw, totalCount, categories] = await Promise.all([
       getSiteConfig(),
       prisma.product.findMany({
         where: visibleStorefrontProductWhere,
         select: storefrontProductSelect as any,
         orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+        take: PAGE_SIZE,
       }) as unknown as Promise<StorefrontProductRecord[]>,
+      prisma.product.count({ where: visibleStorefrontProductWhere }),
       prisma.category.findMany({
+        where: { isActive: true, isArchived: false, deletedAt: null },
         select: { id: true, slug: true, name: true },
         orderBy: { name: 'asc' },
       }),
     ]);
 
-    const products = productsRaw.map((product) =>
-      serializeStorefrontProduct(product, config)
-    );
-
     return {
-      products,
+      products: productsRaw.map((product) => serializeStorefrontProduct(product, config)),
+      totalCount,
       categories,
       currencyCode: config.currencyCode,
     } as const;
   },
-  ['shop-page-data-static'],
-  { tags: ['products', 'categories', 'settings'], revalidate: 300 }
+  ['shop-page-default-v2'],
+  { tags: ['products', 'categories', 'config'], revalidate: 120 }
 );
 
-export default async function ShopPage() {
-  const { products, categories, currencyCode: rawCurrencyCode } = await getCachedShopData();
-  const currencyCode = rawCurrencyCode === 'NPR' ? 'NPR' : 'USD';
+interface ShopSearchParams {
+  page?: string;
+  q?: string;
+  filter?: string;
+  sort?: string;
+  inStock?: string;
+  minPrice?: string;
+  maxPrice?: string;
+}
+
+export default async function ShopPage({
+  searchParams,
+}: {
+  searchParams: Promise<ShopSearchParams>;
+}) {
+  const sp = await searchParams;
+  const page = Math.max(1, Number.parseInt(sp.page || '1', 10) || 1);
+  const q = (sp.q || '').trim();
+  const filter = (sp.filter || '').trim();
+  const sort = (sp.sort || '').trim();
+  const inStock = sp.inStock === '1';
+  const minPrice = sp.minPrice ? Number(sp.minPrice) : 0;
+  const maxPrice = sp.maxPrice ? Number(sp.maxPrice) : 0;
+
+  const isDefaultFirstPage =
+    page === 1 && !q && !filter && !sort && !inStock && !minPrice && !maxPrice;
+
+  if (isDefaultFirstPage) {
+    const cached = await getCachedDefaultShopPage();
+    const currencyCode = cached.currencyCode === 'NPR' ? 'NPR' : 'USD';
+    return (
+      <Suspense fallback={<ShopSkeleton />}>
+        <ShopClient
+          products={cached.products}
+          categories={cached.categories}
+          currencyCode={currencyCode}
+          page={1}
+          pageSize={PAGE_SIZE}
+          totalCount={cached.totalCount}
+          totalPages={Math.max(1, Math.ceil(cached.totalCount / PAGE_SIZE))}
+        />
+      </Suspense>
+    );
+  }
+
+  const where: Prisma.ProductWhereInput = {
+    ...visibleStorefrontProductWhere,
+    ...(filter === 'featured' ? { isFeatured: true } : {}),
+    ...(filter === 'new' ? { isNew: true } : {}),
+    ...(filter === 'bestsellers' ? { isBestSeller: true } : {}),
+    ...(inStock ? { stock: { gt: 0 } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { slug: { contains: q, mode: 'insensitive' } },
+            { description: { contains: q, mode: 'insensitive' } },
+            { tags: { has: q.toLowerCase() } },
+          ],
+        }
+      : {}),
+  };
+
+  if ((Number.isFinite(minPrice) && minPrice > 0) || (Number.isFinite(maxPrice) && maxPrice > 0)) {
+    where.priceInside = {
+      ...(Number.isFinite(minPrice) && minPrice > 0 ? { gte: minPrice } : {}),
+      ...(Number.isFinite(maxPrice) && maxPrice > 0 ? { lte: maxPrice } : {}),
+    };
+  }
+
+  let orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ isFeatured: 'desc' }, { createdAt: 'desc' }];
+  if (filter === 'bestsellers' || sort === 'bestselling') {
+    orderBy = [{ totalOrdersCount: 'desc' }, { createdAt: 'desc' }];
+  } else if (sort === 'price_asc') {
+    orderBy = [{ priceInside: 'asc' }, { createdAt: 'desc' }];
+  } else if (sort === 'price_desc') {
+    orderBy = [{ priceInside: 'desc' }, { createdAt: 'desc' }];
+  } else if (sort === 'newest') {
+    orderBy = [{ createdAt: 'desc' }];
+  }
+
+  const [config, productsRaw, totalCount, categories] = await Promise.all([
+    getSiteConfig(),
+    prisma.product.findMany({
+      where,
+      select: storefrontProductSelect as any,
+      orderBy,
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }) as unknown as Promise<StorefrontProductRecord[]>,
+    prisma.product.count({ where }),
+    prisma.category.findMany({
+      where: { isActive: true, isArchived: false, deletedAt: null },
+      select: { id: true, slug: true, name: true },
+      orderBy: { name: 'asc' },
+    }),
+  ]);
+
+  const currencyCode = config.currencyCode === 'NPR' ? 'NPR' : 'USD';
+  const products = productsRaw.map((product) => serializeStorefrontProduct(product, config));
 
   return (
-    // Suspense is REQUIRED here — useSearchParams() inside ShopClient
-    // would otherwise force the whole page into ƒ Dynamic mode.
     <Suspense fallback={<ShopSkeleton />}>
       <ShopClient
-        allProducts={products}
+        products={products}
         categories={categories}
         currencyCode={currencyCode}
+        page={page}
+        pageSize={PAGE_SIZE}
+        totalCount={totalCount}
+        totalPages={Math.max(1, Math.ceil(totalCount / PAGE_SIZE))}
       />
     </Suspense>
   );
 }
-

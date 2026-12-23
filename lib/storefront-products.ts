@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { calculateDiscountedPrice } from '@/lib/settings';
+import { decimalToNumber, decimalToNumberOrNull } from '@/lib/decimal';
 
 export const storefrontProductSelect = {
   id: true,
@@ -6,6 +8,7 @@ export const storefrontProductSelect = {
   name: true,
   images: true,
   priceInside: true,
+  priceOutside: true,
   originalPrice: true,
   stock: true,
   isFeatured: true,
@@ -24,8 +27,9 @@ export type StorefrontProductRecord = {
   slug: string;
   name: string;
   images: string[];
-  priceInside: { toNumber(): number } | number | string;
-  originalPrice: { toNumber(): number } | number | string | null;
+  priceInside: Prisma.Decimal | number | string;
+  priceOutside?: Prisma.Decimal | number | string;
+  originalPrice: Prisma.Decimal | number | string | null;
   stock: number;
   isFeatured: boolean;
   isNew: boolean;
@@ -47,9 +51,10 @@ export type DiscountConfig = {
 
 export type StorefrontProduct = Omit<
   StorefrontProductRecord,
-  'priceInside' | 'originalPrice' | 'discountStart' | 'discountEnd'
+  'priceInside' | 'priceOutside' | 'originalPrice' | 'discountStart' | 'discountEnd'
 > & {
   priceInside: number;
+  priceOutside: number;
   originalPrice: number | null;
   discountStart: string | null;
   discountEnd: string | null;
@@ -59,18 +64,22 @@ export const visibleStorefrontProductWhere = {
   isActive: true,
   isArchived: false,
   isDraft: false,
+  isDeleted: false,
 } as const;
 
 export function serializeStorefrontProduct(
   product: StorefrontProductRecord,
   config: DiscountConfig
 ): StorefrontProduct {
-  const basePrice = Number(product.priceInside);
-  const originalPrice = product.originalPrice ? Number(product.originalPrice) : null;
+  const baseInside = decimalToNumber(product.priceInside);
+  const baseOutside =
+    product.priceOutside !== undefined ? decimalToNumber(product.priceOutside) : baseInside;
+  const originalPrice = decimalToNumberOrNull(product.originalPrice);
 
   return {
     ...product,
-    priceInside: calculateDiscountedPrice(basePrice, product, config),
+    priceInside: calculateDiscountedPrice(baseInside, product, config),
+    priceOutside: calculateDiscountedPrice(baseOutside, product, config),
     originalPrice,
     discountStart: product.discountStart?.toISOString() ?? null,
     discountEnd: product.discountEnd?.toISOString() ?? null,

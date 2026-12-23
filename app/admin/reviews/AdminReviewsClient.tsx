@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { approveReview, rejectReview, deleteReview, toggleVerifiedPurchase, editReview, toggleReviewVisibility, toggleReviewFeatured } from '../actions';
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { approveReview, rejectReview, deleteReview, toggleVerifiedPurchase, editReview, toggleReviewVisibility, toggleReviewFeatured, bulkModerateReviews } from '../actions';
 import { Check, X, Trash, Shield, ShieldCheck, Edit, Search, ChevronLeft, ChevronRight, Eye, EyeOff, Star, Play } from 'lucide-react';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { toast } from 'sonner';
 import Image from 'next/image';
 import { optimizeImage } from '@/lib/image';
+import { formatNepalDate } from '@/lib/nepal-time';
 
 interface Review {
     id: string;
@@ -25,32 +27,61 @@ interface Review {
     product: { id: string; name: string };
 }
 
-const PAGE_SIZE = 20;
+interface AdminReviewsClientProps {
+    reviews: Review[];
+    totalFiltered: number;
+    page: number;
+    pageSize: number;
+    currentFilter: 'ALL' | 'PENDING' | 'HIDDEN';
+    currentSearch: string;
+    counts: { all: number; pending: number; hidden: number };
+}
 
-export default function AdminReviewsClient({ reviews }: { reviews: Review[] }) {
-    const [search, setSearch] = useState('');
-    const [filter, setFilter] = useState<'ALL' | 'PENDING' | 'HIDDEN'>('ALL');
-    const [page, setPage] = useState(1);
+export default function AdminReviewsClient({
+    reviews,
+    totalFiltered,
+    page,
+    pageSize,
+    currentFilter,
+    currentSearch,
+    counts,
+}: AdminReviewsClientProps) {
+    const router = useRouter();
+    const [search, setSearch] = useState(currentSearch);
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
     const [editTarget, setEditTarget] = useState<{ id: string; comment: string; rating: number } | null>(null);
 
-    const filtered = useMemo(() => {
-        let result = reviews;
-        if (filter === 'PENDING') result = result.filter(r => !r.approved);
-        if (filter === 'HIDDEN') result = result.filter(r => r.isHidden);
-        if (search.trim()) {
-            const q = search.toLowerCase();
-            result = result.filter(r =>
-                r.userName.toLowerCase().includes(q) ||
-                r.product.name.toLowerCase().includes(q) ||
-                r.comment.toLowerCase().includes(q)
-            );
-        }
-        return result;
-    }, [reviews, filter, search]);
+    const toggleSelect = (id: string) => {
+        setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+    };
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    const handleBulkAction = async (action: 'APPROVE' | 'HIDE' | 'DELETE') => {
+        if (selectedIds.length === 0) return;
+        const res = await bulkModerateReviews(selectedIds, action);
+        if (res.success) {
+            toast.success(`${res.count ?? selectedIds.length} reviews updated`);
+            setSelectedIds([]);
+            router.refresh();
+        } else {
+            toast.error('Bulk update failed');
+        }
+    };
+
+    const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+    const paginated = reviews;
+
+    const navigateParams = (next: { filter?: string; search?: string; page?: number }) => {
+        const qs = new URLSearchParams();
+        const f = next.filter ?? currentFilter;
+        const s = next.search !== undefined ? next.search : currentSearch;
+        const p = next.page ?? 1;
+        if (f && f !== 'ALL') qs.set('filter', f);
+        if (s.trim()) qs.set('search', s.trim());
+        if (p > 1) qs.set('page', String(p));
+        const qStr = qs.toString();
+        router.push(qStr ? `/admin/reviews?${qStr}` : '/admin/reviews');
+    };
 
     const handleApprove = async (id: string) => {
         const result = await approveReview(id);
@@ -92,37 +123,68 @@ export default function AdminReviewsClient({ reviews }: { reviews: Review[] }) {
     };
 
     return (
-        <div>
-            <div className="flex justify-between items-center mb-8">
-                <h1 className="text-3xl font-serif font-bold text-stone-900">Review Management</h1>
-                <div className="flex gap-4">
-                    <div className="text-xs font-bold text-amber-700 bg-amber-50 px-4 py-2 rounded-full border border-amber-100">
-                        {reviews.filter(r => !r.approved).length} pending
+        <div className="space-y-6">
+            <div className="flex flex-wrap justify-between items-center gap-4">
+                <div>
+                    <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">Social Proof</span>
+                    <h1 className="text-3xl font-serif font-bold text-stone-900">Review Management</h1>
+                </div>
+                <div className="flex gap-3">
+                    <div className="text-xs font-bold text-amber-800 bg-amber-50 px-4 py-2 rounded-full border border-amber-200">
+                        {counts.pending} pending approval
                     </div>
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden">
-                <div className="p-4 border-b border-stone-200 space-y-3">
-                    <div className="flex gap-2">
+            <div className="bg-white rounded-2xl shadow-sm border border-stone-200 overflow-hidden">
+                <div className="p-4 border-b border-stone-200 space-y-3 bg-[#FBF8F4]">
+                    <div className="flex flex-wrap gap-2">
                         {(['ALL', 'PENDING', 'HIDDEN'] as const).map(f => (
-                            <button key={f} onClick={() => { setFilter(f); setPage(1); }}
-                                className={`px-3 py-1 text-xs font-bold rounded-full transition-colors ${filter === f ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'}`}>
-                                {f === 'ALL' ? `All (${reviews.length})` : f === 'PENDING' ? `Pending (${reviews.filter(r => !r.approved).length})` : `Hidden (${reviews.filter(r => r.isHidden).length})`}
+                            <button
+                                key={f}
+                                type="button"
+                                onClick={() => navigateParams({ filter: f, page: 1 })}
+                                className={`px-3 py-1.5 text-xs font-bold rounded-full transition-colors ${currentFilter === f ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-700 hover:border-amber-400'}`}
+                            >
+                                {f === 'ALL' ? `All (${counts.all})` : f === 'PENDING' ? `Pending (${counts.pending})` : `Hidden (${counts.hidden})`}
                             </button>
                         ))}
                     </div>
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
-                        <input placeholder="Search by customer, product, or comment..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
-                            className="w-full pl-9 pr-4 py-2 text-sm border border-stone-200 rounded-lg focus:border-amber-500 outline-none" />
-                    </div>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            navigateParams({ search, page: 1 });
+                        }}
+                        className="flex gap-2"
+                    >
+                        <div className="relative flex-1">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
+                            <input
+                                placeholder="Search by customer, product, or comment..."
+                                value={search}
+                                onChange={e => setSearch(e.target.value)}
+                                className="w-full pl-9 pr-4 py-2 text-sm border border-stone-200 rounded-xl focus:border-amber-500 outline-none bg-white"
+                            />
+                        </div>
+                        <button type="submit" className="px-4 py-2 bg-stone-900 text-white text-xs font-bold rounded-xl hover:bg-stone-800">
+                            Search
+                        </button>
+                    </form>
+                    {selectedIds.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/60">
+                            <span className="text-xs font-bold text-stone-700">{selectedIds.length} selected:</span>
+                            <button type="button" onClick={() => handleBulkAction('APPROVE')} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Bulk Approve</button>
+                            <button type="button" onClick={() => handleBulkAction('HIDE')} className="px-3 py-1 rounded-lg bg-stone-700 text-white text-xs font-bold">Bulk Hide</button>
+                            <button type="button" onClick={() => handleBulkAction('DELETE')} className="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold">Bulk Delete</button>
+                        </div>
+                    )}
                 </div>
 
                 <div className="divide-y divide-stone-100">
                     {paginated.map(r => (
                         <div key={r.id} className={`p-4 hover:bg-stone-50/50 transition-colors ${r.isHidden ? 'opacity-60 bg-stone-50' : ''}`}>
                             <div className="flex items-start justify-between gap-4">
+                                <input type="checkbox" checked={selectedIds.includes(r.id)} onChange={() => toggleSelect(r.id)} aria-label="Select review" className="mt-1.5 w-4 h-4 accent-stone-900" />
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2 mb-1">
                                         <span className="font-bold text-stone-900">{r.userName}</span>
@@ -146,7 +208,7 @@ export default function AdminReviewsClient({ reviews }: { reviews: Review[] }) {
                                         {[1, 2, 3, 4, 5].map(s => (
                                             <span key={s} className={`text-sm ${s <= r.rating ? 'text-amber-400' : 'text-stone-200'}`}>★</span>
                                         ))}
-                                        <span className="text-xs text-stone-400 ml-2">{new Date(r.createdAt).toLocaleDateString()}</span>
+                                        <span className="text-xs text-stone-400 ml-2">{formatNepalDate(r.createdAt)}</span>
                                     </div>
                                     <p className="text-sm text-stone-600 leading-relaxed italic">&quot;{r.comment}&quot;</p>
 
@@ -199,12 +261,12 @@ export default function AdminReviewsClient({ reviews }: { reviews: Review[] }) {
                 </div>
 
                 {totalPages > 1 && (
-                    <div className="flex items-center justify-between p-4 border-t border-stone-200 bg-stone-50/50">
-                        <span className="text-xs font-bold text-stone-400 uppercase tracking-widest">Showing {paginated.length} of {filtered.length} entries</span>
+                    <div className="flex items-center justify-between p-4 border-t border-stone-200 bg-[#FBF8F4]">
+                        <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">Showing {paginated.length} of {totalFiltered.toLocaleString()} entries</span>
                         <div className="flex gap-2">
-                            <button onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1} className="p-2 rounded-xl bg-white border border-stone-200 disabled:opacity-30 shadow-sm"><ChevronLeft className="w-4 h-4" /></button>
-                            <span className="flex items-center px-4 text-xs font-bold text-stone-600">Page {page} / {totalPages}</span>
-                            <button onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page >= totalPages} className="p-2 rounded-xl bg-white border border-stone-200 disabled:opacity-30 shadow-sm"><ChevronRight className="w-4 h-4" /></button>
+                            <button type="button" onClick={() => navigateParams({ page: Math.max(1, page - 1) })} disabled={page <= 1} className="p-2 rounded-xl bg-white border border-stone-200 disabled:opacity-30 shadow-sm"><ChevronLeft className="w-4 h-4" /></button>
+                            <span className="flex items-center px-4 text-xs font-bold text-stone-700">Page {page} / {totalPages}</span>
+                            <button type="button" onClick={() => navigateParams({ page: Math.min(totalPages, page + 1) })} disabled={page >= totalPages} className="p-2 rounded-xl bg-white border border-stone-200 disabled:opacity-30 shadow-sm"><ChevronRight className="w-4 h-4" /></button>
                         </div>
                     </div>
                 )}

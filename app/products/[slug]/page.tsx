@@ -48,11 +48,11 @@ const getProduct = (slug: string) => unstable_cache(
             address: true,
             rating: true,
             comment: true,
-            // verifiedPurchase: true, // TEMPORARY: Disabled due to missing DB migration
+            verifiedPurchase: true,
             images: true,
             video: true,
             isFeatured: true,
-            // isVerified: true, // TEMPORARY: Disabled due to missing DB migration
+            isVerified: true,
             createdAt: true,
           },
         },
@@ -118,7 +118,9 @@ const getRelatedProducts = (productId: string, categoryId: string | null) => uns
         slug: true,
         name: true,
         priceInside: true,
+        priceOutside: true,
         originalPrice: true,
+        stock: true,
         images: true,
       },
       take: 2,
@@ -128,6 +130,7 @@ const getRelatedProducts = (productId: string, categoryId: string | null) => uns
     return JSON.parse(JSON.stringify(related)).map((r: any) => ({
         ...r,
         priceInside: Number(r.priceInside),
+        priceOutside: Number(r.priceOutside),
         originalPrice: r.originalPrice ? Number(r.originalPrice) : null,
     }));
   },

@@ -3,8 +3,16 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { DEFAULT_LOCALE, type Locale, LOCALE_COOKIE_NAME, isLocale, translate } from '@/lib/i18n';
 import { calculateDiscountedPrice } from '@/lib/settings';
+import { SESSION_CHANGED_EVENT, readCachedSession, type SessionState } from '@/lib/session-client';
 
-// Types
+export interface ProductVariantOption {
+  name: string;
+  sku?: string;
+  priceInside?: number;
+  priceOutside?: number;
+  stock?: number;
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -26,10 +34,13 @@ export interface Product {
   isFeatured?: boolean;
   isNew?: boolean;
   tags?: string[];
+  variantLabel?: string | null;
+  variants?: ProductVariantOption[];
 }
 
 export interface CartItem extends Product {
   quantity: number;
+  lineKey?: string;
 }
 
 export interface SiteConfig {
@@ -56,9 +67,14 @@ export interface SiteConfig {
   contactEmail: string;
   contactAddress: string;
   whatsappNumber?: string | null;
+  whatsappOrderEnabled?: boolean;
+  whatsappTemplates?: Record<string, string> | unknown;
   facebookUrl?: string | null;
   instagramUrl?: string | null;
   tiktokUrl?: string | null;
+  qrPaymentEnabled?: boolean;
+  qrPaymentImageUrl?: string | null;
+  qrPaymentInstructions?: string | null;
   metaTitle?: string | null;
   metaDescription?: string | null;
   footerContent?: string | null;
@@ -67,6 +83,8 @@ export interface SiteConfig {
   aboutContent?: string | null;
   emailNotificationsEnabled: boolean;
   smsNotificationsEnabled: boolean;
+  taxRatePercent?: number;
+  taxIncludedInPrice?: boolean;
   noticeBarEnabled?: boolean;
   noticeBarText?: string | null;
   noticeBarStill?: boolean;
@@ -81,14 +99,20 @@ interface LocationContextType {
 interface CartContextType {
   items: CartItem[];
   addToCart: (product: Product, quantity: number) => void;
-  removeFromCart: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  removeFromCart: (productIdOrKey: string) => void;
+  updateQuantity: (productIdOrKey: string, quantity: number) => void;
   clearCart: () => void;
   cartTotal: number;
   deliveryCharge: number;
   finalTotal: number;
   isCartOpen: boolean;
   setIsCartOpen: (isOpen: boolean) => void;
+}
+
+interface WishlistContextType {
+  wishlistIds: string[];
+  isWishlisted: (productId: string) => boolean;
+  toggleWishlist: (productId: string) => Promise<void>;
 }
 
 interface ConfigContextType {
@@ -103,23 +127,30 @@ interface I18nContextType {
 
 const LocationContext = createContext<LocationContextType | null>(null);
 const CartContext = createContext<CartContextType | null>(null);
+const WishlistContext = createContext<WishlistContextType | null>(null);
 const ConfigContext = createContext<ConfigContextType | null>(null);
 const I18nContext = createContext<I18nContextType | null>(null);
+
+function makeLineKey(id: string, variantLabel?: string | null) {
+  return variantLabel ? `${id}::${variantLabel}` : id;
+}
 
 export const Providers = ({
   children,
   config,
   initialLocale,
 }: {
-  children?: React.ReactNode,
-  config: SiteConfig,
-  initialLocale: Locale,
+  children?: React.ReactNode;
+  config: SiteConfig;
+  initialLocale: Locale;
 }) => {
   const [isInsideValley, setInsideValleyState] = useState(true);
   const [items, setItems] = useState<CartItem[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem('lm_cart');
@@ -127,19 +158,79 @@ export const Providers = ({
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          setItems(parsed.map(item => ({
-            ...item,
-            priceInside: Number(item.priceInside) || 0,
-            priceOutside: Number(item.priceOutside) || 0,
-            originalPrice: item.originalPrice ? (Number(item.originalPrice) || null) : null,
-          })));
+          setItems(
+            parsed.map((item) => ({
+              ...item,
+              lineKey: item.lineKey || makeLineKey(item.id, item.variantLabel),
+              priceInside: Number(item.priceInside) || 0,
+              priceOutside: Number(item.priceOutside) || 0,
+              originalPrice: item.originalPrice ? Number(item.originalPrice) || null : null,
+            }))
+          );
         }
       } catch {
         localStorage.removeItem('lm_cart');
       }
     }
+
+    const savedWishlist = localStorage.getItem('lm_wishlist');
+    if (savedWishlist) {
+      try {
+        const parsedWishlist = JSON.parse(savedWishlist);
+        if (Array.isArray(parsedWishlist)) {
+          setWishlistIds(parsedWishlist.filter((x): x is string => typeof x === 'string'));
+        }
+      } catch {
+        localStorage.removeItem('lm_wishlist');
+      }
+    }
+
+    const cached = readCachedSession();
+    if (cached?.authenticated) {
+      setIsAuthenticated(true);
+    }
+
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    const onSessionChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<SessionState>).detail;
+      setIsAuthenticated(Boolean(detail?.authenticated));
+    };
+    window.addEventListener(SESSION_CHANGED_EVENT, onSessionChange);
+    return () => window.removeEventListener(SESSION_CHANGED_EVENT, onSessionChange);
+  }, []);
+
+  // Sync wishlist with server when authenticated
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    fetch('/api/user/wishlist')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.items)) {
+          const serverIds = data.items.map((i: { productId: string }) => i.productId);
+          setWishlistIds((prev) => Array.from(new Set([...serverIds, ...prev])));
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem('lm_cart', JSON.stringify(items));
+    if (items.length > 0) {
+      if (!localStorage.getItem('lm_cart_updated_at')) {
+        localStorage.setItem('lm_cart_updated_at', String(Date.now()));
+      }
+    } else {
+      localStorage.removeItem('lm_cart_updated_at');
+    }
+  }, [items, hydrated]);
+
+  useEffect(() => {
+    if (hydrated) localStorage.setItem('lm_wishlist', JSON.stringify(wishlistIds));
+  }, [wishlistIds, hydrated]);
 
   useEffect(() => {
     const cookieLocale = document.cookie
@@ -156,11 +247,7 @@ export const Providers = ({
     document.documentElement.lang = initialLocale || DEFAULT_LOCALE;
   }, [initialLocale, locale]);
 
-  useEffect(() => {
-    if (hydrated) localStorage.setItem('lm_cart', JSON.stringify(items));
-  }, [items, hydrated]);
-
-  const toggleLocation = useCallback(() => setInsideValleyState(prev => !prev), []);
+  const toggleLocation = useCallback(() => setInsideValleyState((prev) => !prev), []);
   const setInsideValley = useCallback((val: boolean) => setInsideValleyState(val), []);
   const setLocale = useCallback((nextLocale: Locale) => {
     setLocaleState(nextLocale);
@@ -169,51 +256,113 @@ export const Providers = ({
   }, []);
 
   const addToCart = useCallback((product: Product, quantity: number) => {
+    const key = makeLineKey(product.id, product.variantLabel);
+    const maxStock = Math.max(0, Number(product.stock) || 0);
+    if (maxStock <= 0) return;
+
     const sanitizedProduct = {
       ...product,
+      lineKey: key,
       priceInside: Number(product.priceInside) || 0,
       priceOutside: Number(product.priceOutside) || 0,
-      originalPrice: product.originalPrice ? (Number(product.originalPrice) || null) : null,
+      originalPrice: product.originalPrice ? Number(product.originalPrice) || null : null,
     };
 
-    setItems(prev => {
-      const existing = prev.find(item => item.id === sanitizedProduct.id);
+    setItems((prev) => {
+      const existing = prev.find((item) => (item.lineKey || item.id) === key);
       if (existing) {
-        return prev.map(item => item.id === sanitizedProduct.id ? { ...item, quantity: item.quantity + quantity } : item);
+        const clampedQty = Math.min(maxStock, existing.quantity + Math.max(1, quantity));
+        return prev.map((item) =>
+          (item.lineKey || item.id) === key ? { ...item, quantity: clampedQty } : item
+        );
       }
-      return [...prev, { ...sanitizedProduct, quantity }];
+      return [...prev, { ...sanitizedProduct, quantity: Math.min(maxStock, Math.max(1, quantity)) }];
     });
     setIsCartOpen(true);
   }, []);
 
-  const removeFromCart = useCallback((id: string) => {
-    setItems(prev => prev.filter(item => item.id !== id));
+  const removeFromCart = useCallback((productIdOrKey: string) => {
+    setItems((prev) =>
+      prev.filter((item) => item.lineKey !== productIdOrKey && item.id !== productIdOrKey)
+    );
   }, []);
 
-  const updateQuantity = useCallback((id: string, qty: number) => {
+  const updateQuantity = useCallback((productIdOrKey: string, qty: number) => {
     if (qty < 1) return;
-    setItems(prev => prev.map(item => item.id === id ? { ...item, quantity: qty } : item));
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.lineKey !== productIdOrKey && item.id !== productIdOrKey) return item;
+        const maxStock = Math.max(1, Number(item.stock) || 1);
+        return { ...item, quantity: Math.min(maxStock, qty) };
+      })
+    );
   }, []);
 
   const clearCart = useCallback(() => setItems([]), []);
+
+  const isWishlisted = useCallback(
+    (productId: string) => wishlistIds.includes(productId),
+    [wishlistIds]
+  );
+
+  const toggleWishlist = useCallback(
+    async (productId: string) => {
+      const currentlyIn = wishlistIds.includes(productId);
+      setWishlistIds((prev) =>
+        currentlyIn ? prev.filter((id) => id !== productId) : [...prev, productId]
+      );
+
+      if (isAuthenticated) {
+        try {
+          if (currentlyIn) {
+            await fetch(`/api/user/wishlist?productId=${encodeURIComponent(productId)}`, {
+              method: 'DELETE',
+            });
+          } else {
+            await fetch('/api/user/wishlist', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ productId }),
+            });
+          }
+        } catch {
+          // Retain local state silently on transient network issue
+        }
+      }
+    },
+    [wishlistIds, isAuthenticated]
+  );
 
   const cartTotal = useMemo(() => {
     return items.reduce((sum, item) => {
       const price = isInsideValley ? item.priceInside : item.priceOutside;
       const basePrice = Number(price) || 0;
       const unitPrice = calculateDiscountedPrice(basePrice, item, config);
-      return sum + (unitPrice * item.quantity);
+      return sum + unitPrice * item.quantity;
     }, 0);
   }, [items, isInsideValley, config]);
 
-  const deliveryCharge = useMemo(() => (
-    cartTotal >= config.freeDeliveryThreshold
-      ? 0
-      : (isInsideValley ? config.deliveryChargeInside : config.deliveryChargeOutside)
-  ), [cartTotal, config.freeDeliveryThreshold, config.deliveryChargeInside, config.deliveryChargeOutside, isInsideValley]);
+  const deliveryCharge = useMemo(
+    () =>
+      cartTotal >= config.freeDeliveryThreshold
+        ? 0
+        : isInsideValley
+          ? config.deliveryChargeInside
+          : config.deliveryChargeOutside,
+    [
+      cartTotal,
+      config.freeDeliveryThreshold,
+      config.deliveryChargeInside,
+      config.deliveryChargeOutside,
+      isInsideValley,
+    ]
+  );
 
   const finalTotal = useMemo(() => cartTotal + deliveryCharge, [cartTotal, deliveryCharge]);
-  const t = useCallback((key: string, vars?: Record<string, string | number>) => translate(locale, key, vars), [locale]);
+  const t = useCallback(
+    (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars),
+    [locale]
+  );
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -224,6 +373,10 @@ export const Providers = ({
   const locationValue = useMemo(
     () => ({ isInsideValley, toggleLocation, setInsideValley }),
     [isInsideValley, toggleLocation, setInsideValley]
+  );
+  const wishlistValue = useMemo(
+    () => ({ wishlistIds, isWishlisted, toggleWishlist }),
+    [wishlistIds, isWishlisted, toggleWishlist]
   );
   const cartValue = useMemo(
     () => ({
@@ -256,9 +409,9 @@ export const Providers = ({
     <ConfigContext.Provider value={configValue}>
       <I18nContext.Provider value={i18nValue}>
         <LocationContext.Provider value={locationValue}>
-          <CartContext.Provider value={cartValue}>
-            {children}
-          </CartContext.Provider>
+          <WishlistContext.Provider value={wishlistValue}>
+            <CartContext.Provider value={cartValue}>{children}</CartContext.Provider>
+          </WishlistContext.Provider>
         </LocationContext.Provider>
       </I18nContext.Provider>
     </ConfigContext.Provider>
@@ -267,24 +420,30 @@ export const Providers = ({
 
 export const useLocationContext = () => {
   const ctx = useContext(LocationContext);
-  if (!ctx) throw new Error("useLocationContext missing");
+  if (!ctx) throw new Error('useLocationContext missing');
   return ctx;
 };
 
 export const useCart = () => {
   const ctx = useContext(CartContext);
-  if (!ctx) throw new Error("useCart missing");
+  if (!ctx) throw new Error('useCart missing');
+  return ctx;
+};
+
+export const useWishlist = () => {
+  const ctx = useContext(WishlistContext);
+  if (!ctx) throw new Error('useWishlist missing');
   return ctx;
 };
 
 export const useConfig = () => {
   const ctx = useContext(ConfigContext);
-  if (!ctx) throw new Error("useConfig missing");
+  if (!ctx) throw new Error('useConfig missing');
   return ctx.config;
 };
 
 export const useI18n = () => {
   const ctx = useContext(I18nContext);
-  if (!ctx) throw new Error("useI18n missing");
+  if (!ctx) throw new Error('useI18n missing');
   return ctx;
 };

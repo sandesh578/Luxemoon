@@ -4,13 +4,13 @@ import { SiteConfig } from "@prisma/client";
 
 const DEFAULT_SITE_CONFIG: SiteConfig = {
   id: 1,
-  storeName: "Luxe Moon",
-  bannerText: "Rooted in Korea. Created for the World.",
+  storeName: "Luxe Moon Nepal",
+  bannerText: "Rooted in Korea. Crafted for Nepal.",
   logoUrl: null,
   faviconUrl: null,
-  languageToggleEnabled: false,
+  languageToggleEnabled: true,
   showStockOnProduct: true,
-  currencyCode: "USD",
+  currencyCode: "NPR",
   nprConversionRate: 133.5,
   deliveryChargeInside: 0,
   deliveryChargeOutside: 150,
@@ -26,21 +26,28 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   festiveSaleEnabled: false,
   contactPhone: "+977 9800000000",
   contactEmail: "hello@luxemoonbeauty.com",
-  contactAddress: "Durbarmarg, Kathmandu",
-  whatsappNumber: null,
+  contactAddress: "Durbarmarg, Kathmandu, Nepal",
+  whatsappNumber: "+977 9800000000",
+  whatsappOrderEnabled: true,
+  whatsappTemplates: {},
   facebookUrl: null,
   instagramUrl: null,
   tiktokUrl: null,
-  metaTitle: "Luxe Moon | Premium Haircare & Cosmetics",
-  metaDescription: "Experience the sophistication of Korean beauty with Luxe Moon's Nano Botox 4-in-1 system. Professional results for stronger, smoother, and shinier hair.",
-  footerContent: "<p>3-step haircare system built for stronger roots, deep nourishment, and smooth frizz-controlled shine.</p>",
+  qrPaymentEnabled: true,
+  qrPaymentImageUrl: null,
+  qrPaymentInstructions: "Scan with Fonepay, eSewa, or Khalti and enter your transaction code or share the screenshot on WhatsApp.",
+  metaTitle: "Luxe Moon Nepal | Official Korean Haircare & Nano Botox 4-in-1",
+  metaDescription: "Official Luxe Moon Nepal store. Nano Botox Biotin + Keratin 4-in-1 Shampoo, Shining Silk Hair Mask, and Soft & Silky Serum with Cash on Delivery across Nepal.",
+  footerContent: "<p>3-step Korean Nano Botox haircare system built for stronger roots, deep nourishment, and frizz-controlled glass shine across Nepal.</p>",
   privacyPolicy: "<h2>Privacy Policy</h2><p>We respect your privacy. Your data is never sold.</p>",
   termsConditions: "<h2>Terms & Conditions</h2><p>By using this site, you agree to our terms.</p>",
-  aboutContent: "<h2>Our Story</h2><p>Luxe Moon is premium Korean haircare created for the world.</p>",
-  deliveryPolicy: "<h2>Delivery Policy</h2><p>We deliver nationwide. 1-2 days inside valley, 3-5 days outside.</p>",
-  refundPolicy: "<h2>Refund Policy</h2><p>7-day return policy for unused products.</p>",
+  aboutContent: "<h2>Our Story</h2><p>Luxe Moon Nepal brings salon-grade Korean Nano Botox haircare directly to Kathmandu Valley and all 77 districts of Nepal.</p>",
+  deliveryPolicy: "<h2>Delivery Policy</h2><p>We deliver nationwide across Nepal. 1-2 days inside Kathmandu Valley, 3-5 days outside Valley.</p>",
+  refundPolicy: "<h2>Refund Policy</h2><p>7-day return policy for unused, sealed products.</p>",
   emailNotificationsEnabled: false,
   smsNotificationsEnabled: false,
+  taxRatePercent: 0,
+  taxIncludedInPrice: true,
 };
 
 const SITE_CONFIG_CREATE_DATA = {
@@ -69,9 +76,14 @@ const SITE_CONFIG_CREATE_DATA = {
   contactEmail: DEFAULT_SITE_CONFIG.contactEmail,
   contactAddress: DEFAULT_SITE_CONFIG.contactAddress,
   whatsappNumber: DEFAULT_SITE_CONFIG.whatsappNumber,
+  whatsappOrderEnabled: DEFAULT_SITE_CONFIG.whatsappOrderEnabled,
+  whatsappTemplates: DEFAULT_SITE_CONFIG.whatsappTemplates ?? {},
   facebookUrl: DEFAULT_SITE_CONFIG.facebookUrl,
   instagramUrl: DEFAULT_SITE_CONFIG.instagramUrl,
   tiktokUrl: DEFAULT_SITE_CONFIG.tiktokUrl,
+  qrPaymentEnabled: DEFAULT_SITE_CONFIG.qrPaymentEnabled,
+  qrPaymentImageUrl: DEFAULT_SITE_CONFIG.qrPaymentImageUrl,
+  qrPaymentInstructions: DEFAULT_SITE_CONFIG.qrPaymentInstructions,
   metaTitle: DEFAULT_SITE_CONFIG.metaTitle,
   metaDescription: DEFAULT_SITE_CONFIG.metaDescription,
   footerContent: DEFAULT_SITE_CONFIG.footerContent,
@@ -82,6 +94,8 @@ const SITE_CONFIG_CREATE_DATA = {
   refundPolicy: DEFAULT_SITE_CONFIG.refundPolicy,
   emailNotificationsEnabled: DEFAULT_SITE_CONFIG.emailNotificationsEnabled,
   smsNotificationsEnabled: DEFAULT_SITE_CONFIG.smsNotificationsEnabled,
+  taxRatePercent: DEFAULT_SITE_CONFIG.taxRatePercent,
+  taxIncludedInPrice: DEFAULT_SITE_CONFIG.taxIncludedInPrice,
 };
 
 async function getOrCreateSiteConfig() {
@@ -127,13 +141,13 @@ async function _getHomepageNotice() {
   try {
     const homepage = await prisma.homepageContent.findUnique({
       where: { id: 1 },
-      select: { noticeBarText: true, noticeBarEnabled: true },
+      select: { noticeBarText: true, noticeBarEnabled: true, noticeBarStill: true },
     });
 
     return {
       noticeBarText: homepage?.noticeBarText ?? null,
       noticeBarEnabled: homepage?.noticeBarEnabled ?? false,
-      noticeBarStill: false,
+      noticeBarStill: homepage?.noticeBarStill ?? false,
     };
   } catch {
     return {
@@ -154,7 +168,9 @@ export const getHomepageNotice = unstable_cache(
 /** Invalidate config and homepage cache (call after admin updates). */
 export function invalidateSiteConfig() {
   revalidateTag('config');
+  revalidateTag('settings');
   revalidateTag('homepage');
+  revalidateTag('homepage-content');
 }
 
 export const invalidateConfigCache = invalidateSiteConfig;

@@ -80,7 +80,7 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
 
     return (
         <div
-            className="relative w-full aspect-video overflow-hidden bg-stone-900 group"
+            className="relative w-full h-[360px] sm:h-[440px] md:h-auto md:aspect-video overflow-hidden bg-stone-900 group"
             style={{ touchAction: 'pan-y' }}
         >
             <div
@@ -142,7 +142,7 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                                 />
                             )}
 
-                            <div className="absolute inset-0 bg-black/25 pointer-events-none" />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/25 md:from-black/70 md:via-black/30 md:to-black/15 pointer-events-none" />
 
                             <div className="absolute inset-0 flex items-center justify-center text-center px-4 sm:px-6 md:px-12">
                                 <div
@@ -150,9 +150,12 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                                         isActive ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
                                     }`}
                                 >
+                                    <span className="inline-block px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-[10px] sm:text-xs font-bold tracking-[0.22em] uppercase text-amber-200">
+                                        Korean Nano Botox • Official Nepal Store
+                                    </span>
                                     <h2
-                                        className="font-serif text-2xl sm:text-3xl md:text-5xl lg:text-6xl text-white leading-[1.1] tracking-tight"
-                                        style={{ textShadow: '0 2px 12px rgba(0,0,0,0.5), 0 1px 3px rgba(0,0,0,0.3)' }}
+                                        className="font-serif text-2xl sm:text-4xl md:text-5xl lg:text-6xl text-white leading-[1.08] tracking-tight"
+                                        style={{ textShadow: '0 2px 16px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.35)' }}
                                     >
                                         {slide.title}
                                     </h2>

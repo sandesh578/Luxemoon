@@ -9,15 +9,15 @@ const getResendClient = () => {
   return new Resend(key);
 };
 
-// Status → human-readable labels
-const STATUS_LABELS: Record<string, string> = {
-  CONFIRMED: 'Order Confirmed',
-  SHIPPED: 'Order Shipped',
-  DELIVERED: 'Order Delivered',
-  CANCELLED: 'Order Cancelled',
-};
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-// Default templates (fallback if no DB template)
 const DEFAULT_EMAIL_TEMPLATES: Record<string, { subject: string; body: string }> = {
   CONFIRMED: {
     subject: 'Your Order #{{orderId}} is Confirmed!',
@@ -35,6 +35,18 @@ const DEFAULT_EMAIL_TEMPLATES: Record<string, { subject: string; body: string }>
     subject: 'Your Order #{{orderId}} has been Cancelled',
     body: '<h2>Order Cancelled</h2><p>Hi {{customerName}}, your order #{{orderId}} has been cancelled.</p><p>Reason: {{reason}}</p><p>If you have questions, please contact us.</p>',
   },
+  RETURN_REQUESTED: {
+    subject: 'Return Requested for Order #{{orderId}}',
+    body: '<h2>Return Request Received</h2><p>Hi {{customerName}}, we received your return request for order #{{orderId}}.</p><p>Reason: {{reason}}</p>',
+  },
+  RETURNED: {
+    subject: 'Order #{{orderId}} Returned',
+    body: '<h2>Order Returned</h2><p>Hi {{customerName}}, your return for order #{{orderId}} has been completed.</p>',
+  },
+  REFUNDED: {
+    subject: 'Order #{{orderId}} Refunded',
+    body: '<h2>Refund Processed</h2><p>Hi {{customerName}}, your refund for order #{{orderId}} has been processed.</p>',
+  },
 };
 
 const DEFAULT_SMS_TEMPLATES: Record<string, string> = {
@@ -42,12 +54,12 @@ const DEFAULT_SMS_TEMPLATES: Record<string, string> = {
   SHIPPED: 'Luxe Moon: Your order #{{orderId}} has been shipped.{{trackingInfoSms}}',
   DELIVERED: 'Luxe Moon: Your order #{{orderId}} has been delivered. Thank you!',
   CANCELLED: 'Luxe Moon: Your order #{{orderId}} has been cancelled. Reason: {{reason}}',
+  RETURN_REQUESTED: 'Luxe Moon: Return request received for order #{{orderId}}.',
+  RETURNED: 'Luxe Moon: Order #{{orderId}} return confirmed.',
+  REFUNDED: 'Luxe Moon: Refund processed for order #{{orderId}}.',
 };
 
-function replacePlaceholders(
-  template: string,
-  vars: Record<string, string>
-): string {
+function replacePlaceholders(template: string, vars: Record<string, string>): string {
   let result = template;
   for (const [key, value] of Object.entries(vars)) {
     result = result.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), value);
@@ -58,6 +70,7 @@ function replacePlaceholders(
 interface NotificationContext {
   orderId: string;
   customerName: string;
+  email?: string | null;
   phone: string;
   status: string;
   trackingNumber?: string | null;
@@ -67,32 +80,63 @@ interface NotificationContext {
   total?: number;
 }
 
-export async function sendOrderStatusNotification(ctx: NotificationContext): Promise<void> {
+async function recordNotificationLog(
+  orderId: string,
+  type: 'EMAIL' | 'SMS',
+  status: 'SUCCESS' | 'FAILED',
+  errorMessage?: string
+) {
+  try {
+    await prisma.notificationLog.create({
+      data: {
+        orderId,
+        type,
+        status,
+        errorMessage: errorMessage ? errorMessage.slice(0, 500) : null,
+      },
+    });
+  } catch (err) {
+    logger.warn('Failed to write NotificationLog', { orderId, type, error: String(err) });
+  }
+}
+
+export async function sendOrderStatusNotification(
+  ctx: NotificationContext
+): Promise<{ emailSent: boolean; smsSent: boolean; reason?: string }> {
   const config = await getSiteConfig();
 
-  const trackingInfo = ctx.trackingNumber
-    ? `<p><strong>Tracking:</strong> ${ctx.courierName || 'Courier'} - ${ctx.trackingNumber}</p>`
+  const safeTrackingNumber = ctx.trackingNumber ? escapeHtml(ctx.trackingNumber) : '';
+  const safeCourier = escapeHtml(ctx.courierName || 'Courier');
+
+  const trackingInfo = safeTrackingNumber
+    ? `<p><strong>Tracking:</strong> ${safeCourier} - ${safeTrackingNumber}</p>`
     : '';
-  const trackingInfoSms = ctx.trackingNumber
-    ? ` Tracking: ${ctx.trackingNumber}`
-    : '';
+  const trackingInfoSms = ctx.trackingNumber ? ` Tracking: ${ctx.trackingNumber}` : '';
 
   const estimatedDelivery = ctx.isInsideValley
     ? config.estimatedDeliveryInside
     : config.estimatedDeliveryOutside;
 
-  const vars: Record<string, string> = {
+  const htmlVars: Record<string, string> = {
+    orderId: escapeHtml(ctx.orderId.slice(-8).toUpperCase()),
+    customerName: escapeHtml(ctx.customerName),
+    trackingNumber: safeTrackingNumber,
+    trackingInfo,
+    estimatedDelivery: escapeHtml(estimatedDelivery),
+    total: ctx.total ? `${escapeHtml(config.currencyCode)} ${ctx.total.toLocaleString()}` : '',
+    reason: escapeHtml(ctx.rejectionReason || 'No reason provided'),
+  };
+
+  const plainVars: Record<string, string> = {
     orderId: ctx.orderId.slice(-8).toUpperCase(),
     customerName: ctx.customerName,
     trackingNumber: ctx.trackingNumber || '',
-    trackingInfo,
     trackingInfoSms,
     estimatedDelivery,
-    total: ctx.total ? `NPR ${ctx.total.toLocaleString()}` : '',
+    total: ctx.total ? `${config.currencyCode} ${ctx.total.toLocaleString()}` : '',
     reason: ctx.rejectionReason || 'No reason provided',
   };
 
-  // Try DB template first
   let dbTemplate: { subject: string; bodyHtml: string; smsBody: string } | null = null;
   try {
     const found = await prisma.notificationTemplate.findUnique({
@@ -100,98 +144,159 @@ export async function sendOrderStatusNotification(ctx: NotificationContext): Pro
     });
     if (found) dbTemplate = found;
   } catch {
-    // DB template not found, use defaults
+    // Fallback to defaults
   }
 
-  // Send email
+  let emailSent = false;
+  let smsSent = false;
+  let reason: string | undefined;
+
   if (config.emailNotificationsEnabled) {
-    const subject = dbTemplate
-      ? replacePlaceholders(dbTemplate.subject, vars)
-      : replacePlaceholders(DEFAULT_EMAIL_TEMPLATES[ctx.status]?.subject || 'Order Update', vars);
-    const body = dbTemplate
-      ? replacePlaceholders(dbTemplate.bodyHtml, vars)
-      : replacePlaceholders(DEFAULT_EMAIL_TEMPLATES[ctx.status]?.body || '<p>Your order status has been updated.</p>', vars);
+    let targetEmail = ctx.email?.trim() || null;
+    if (!targetEmail) {
+      try {
+        const orderRow = await prisma.order.findUnique({
+          where: { id: ctx.orderId },
+          select: { email: true, user: { select: { email: true } } },
+        });
+        targetEmail = orderRow?.email || orderRow?.user?.email || null;
+      } catch {
+        targetEmail = null;
+      }
+    }
 
-    await sendEmail(ctx.orderId, subject, body, config.contactEmail);
+    if (targetEmail) {
+      const subject = dbTemplate
+        ? replacePlaceholders(dbTemplate.subject, plainVars)
+        : replacePlaceholders(DEFAULT_EMAIL_TEMPLATES[ctx.status]?.subject || 'Order Update', plainVars);
+      const body = dbTemplate
+        ? replacePlaceholders(dbTemplate.bodyHtml, htmlVars)
+        : replacePlaceholders(
+            DEFAULT_EMAIL_TEMPLATES[ctx.status]?.body || '<p>Your order status has been updated.</p>',
+            htmlVars
+          );
+      emailSent = await sendEmail(ctx.orderId, targetEmail, subject, body, config.contactEmail);
+    } else {
+      reason = 'No customer email on order';
+    }
   }
 
-  // Send SMS
   if (config.smsNotificationsEnabled) {
     const smsBody = dbTemplate
-      ? replacePlaceholders(dbTemplate.smsBody, vars)
-      : replacePlaceholders(DEFAULT_SMS_TEMPLATES[ctx.status] || 'Luxe Moon: Your order status has been updated.', vars);
-
-    await sendSMS(ctx.phone, smsBody, ctx.orderId);
+      ? replacePlaceholders(dbTemplate.smsBody, plainVars)
+      : replacePlaceholders(
+          DEFAULT_SMS_TEMPLATES[ctx.status] || 'Luxe Moon: Your order status has been updated.',
+          plainVars
+        );
+    smsSent = await sendSMS(ctx.phone, smsBody, ctx.orderId);
   }
+
+  return { emailSent, smsSent, reason };
 }
 
-export async function sendOrderNotificationEmail(order: { id: string; customerName: string; phone: string; total: number }): Promise<void> {
+export async function sendOrderNotificationEmail(order: {
+  id: string;
+  customerName: string;
+  phone: string;
+  total: number;
+}): Promise<void> {
   const resend = getResendClient();
 
   if (!resend) {
-    logger.info('Mocking Email Send (No API Key)', { orderId: order.id });
+    logger.info('Skipping order alert email (RESEND_API_KEY not configured)', { orderId: order.id });
     return;
   }
 
+  const adminRecipient = process.env.ADMIN_EMAIL || 'admin@luxemoonbeauty.com';
+  const fromEmail = process.env.RESEND_FROM_EMAIL || 'orders@luxemoonbeauty.com';
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.luxemoonbeauty.com';
+  const shortId = escapeHtml(order.id.slice(-8).toUpperCase());
+
   try {
     await resend.emails.send({
-      from: 'Luxe Moon Orders <orders@luxemoonbeauty.com>',
-      to: ['admin@luxemoonbeauty.com'],
-      subject: `New Order #${order.id.slice(-8).toUpperCase()} from ${order.customerName}`,
+      from: `Luxe Moon Orders <${fromEmail}>`,
+      to: [adminRecipient],
+      subject: `New Order #${shortId} from ${order.customerName}`,
       html: `
         <h1>New Order Received</h1>
-        <p><strong>Customer:</strong> ${order.customerName}</p>
-        <p><strong>Phone:</strong> ${order.phone}</p>
+        <p><strong>Customer:</strong> ${escapeHtml(order.customerName)}</p>
+        <p><strong>Phone:</strong> ${escapeHtml(order.phone)}</p>
         <p><strong>Total:</strong> NPR ${order.total.toLocaleString()}</p>
-        <p><a href="https://www.luxemoonbeauty.com/admin">View in Dashboard</a></p>
-      `
+        <p><a href="${escapeHtml(siteUrl)}/admin">View in Dashboard</a></p>
+      `,
     });
-    logger.info('Order notification email sent', { orderId: order.id });
+    await recordNotificationLog(order.id, 'EMAIL', 'SUCCESS');
   } catch (error) {
     logger.error('Email sending failed', error, { orderId: order.id });
+    await recordNotificationLog(order.id, 'EMAIL', 'FAILED', String(error));
   }
 }
 
-async function sendEmail(orderId: string, subject: string, html: string, fromEmail: string): Promise<void> {
+async function sendEmail(
+  orderId: string,
+  toEmail: string,
+  subject: string,
+  html: string,
+  fromEmail: string
+): Promise<boolean> {
   const resend = getResendClient();
   if (!resend) {
-    logger.info(`Mocking status email: ${subject}`, { orderId });
-    return;
+    logger.info('Skipping customer status email (RESEND_API_KEY not configured)', { orderId });
+    await recordNotificationLog(orderId, 'EMAIL', 'FAILED', 'RESEND_API_KEY not configured');
+    return false;
   }
 
+  const sender = process.env.RESEND_FROM_EMAIL || fromEmail;
   try {
     await resend.emails.send({
-      from: `Luxe Moon <${fromEmail}>`,
-      to: ['admin@luxemoonbeauty.com'],
+      from: `Luxe Moon <${sender}>`,
+      to: [toEmail],
       subject,
       html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;">${html}<hr style="margin-top:20px;border:none;border-top:1px solid #eee;"/><p style="font-size:12px;color:#999;">Luxe Moon</p></div>`,
     });
-    logger.info('Status email sent', { orderId, subject });
+    await recordNotificationLog(orderId, 'EMAIL', 'SUCCESS');
+    return true;
   } catch (error) {
     logger.error('Status email failed', error, { orderId });
+    await recordNotificationLog(orderId, 'EMAIL', 'FAILED', String(error));
+    return false;
   }
 }
 
-async function sendSMS(phone: string, message: string, orderId: string): Promise<void> {
+async function sendSMS(phone: string, message: string, orderId: string): Promise<boolean> {
   const token = process.env.SPARROW_SMS_TOKEN;
   if (!token) {
-    logger.info(`Mocking SMS to ${phone}: ${message}`, { orderId });
-    return;
+    logger.info('Skipping SMS (SPARROW_SMS_TOKEN not configured)', { orderId });
+    await recordNotificationLog(orderId, 'SMS', 'FAILED', 'SPARROW_SMS_TOKEN not configured');
+    return false;
   }
 
   try {
-    const params = new URLSearchParams({
+    const body = new URLSearchParams({
       token,
-      from: 'LuxeMoon',
+      from: process.env.SPARROW_SMS_FROM || 'LuxeMoon',
       to: phone,
       text: message,
     });
 
-    await fetch(`https://api.sparrowsms.com/v2/sms/?${params.toString()}`, {
+    const response = await fetch('https://api.sparrowsms.com/v2/sms/', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
     });
-    logger.info('SMS sent', { orderId, phone });
+
+    if (!response.ok) {
+      const text = await response.text();
+      logger.error('SMS gateway HTTP error', new Error(`HTTP ${response.status}`), { orderId });
+      await recordNotificationLog(orderId, 'SMS', 'FAILED', `HTTP ${response.status}: ${text}`);
+      return false;
+    }
+
+    await recordNotificationLog(orderId, 'SMS', 'SUCCESS');
+    return true;
   } catch (error) {
-    logger.error('SMS failed', error, { orderId, phone });
+    logger.error('SMS failed', error, { orderId });
+    await recordNotificationLog(orderId, 'SMS', 'FAILED', String(error));
+    return false;
   }
 }

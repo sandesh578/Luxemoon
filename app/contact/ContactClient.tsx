@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { Phone, Mail, MapPin, MessageCircle, Send, CheckCircle2, AlertCircle } from 'lucide-react';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { useI18n } from '@/components/Providers';
+import { useConfig, useI18n } from '@/components/Providers';
+import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
 
 interface ContactConfig {
     contactPhone: string;
@@ -25,6 +26,7 @@ type FormData = z.infer<typeof formSchema>;
 
 export default function ContactClient({ config }: { config: ContactConfig }) {
     const { t } = useI18n();
+    const globalConfig = useConfig();
     const [formData, setFormData] = useState<FormData>({
         name: '',
         email: '',
@@ -37,9 +39,15 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
 
-    const cleanWhatsAppUrl = config.whatsappNumber
-        ? `https://wa.me/${config.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(t('whatsapp.helloMessage'))}`
-        : `https://wa.me/9779800000000?text=${encodeURIComponent(t('whatsapp.helloMessage'))}`;
+    const templates = resolveWhatsAppTemplates(globalConfig.whatsappTemplates);
+    const contactGreeting = renderWhatsAppTemplate(templates.conciergeGreeting, {
+        storeName: globalConfig.storeName || 'Luxe Moon Nepal',
+        context: '',
+    });
+    const cleanWhatsAppUrl = buildWhatsAppUrl(
+        config.whatsappNumber || globalConfig.whatsappNumber || '+977 9800000000',
+        contactGreeting
+    );
 
     const validateField = (field: keyof FormData, value: string) => {
         try {
@@ -191,7 +199,7 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                                                 onChange={handleChange}
                                                 onBlur={(e) => validateField('phone', e.target.value)}
                                                 className={`w-full bg-[#F6EFE7]/50 border-none rounded-2xl px-5 py-4 text-sm focus:ring-2 focus:ring-[#C7782A]/50 transition-all ${errors.phone ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
-                                                placeholder="e.g. +1 234 567 890"
+                                                placeholder="98XXXXXXXX"
                                             />
                                             {errors.phone && <span className="text-red-500 text-xs font-medium flex items-center gap-1 mt-1"><AlertCircle className="w-3 h-3" />{errors.phone}</span>}
                                         </div>
@@ -242,7 +250,7 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                                             </>
                                         )}
                                     </button>
-                                    <p className="text-center text-[10px] text-stone-400 uppercase tracking-wider font-bold mt-4">{t('contact.protectedBy')}</p>
+                                    <p className="text-center text-[10px] text-stone-400 uppercase tracking-wider font-bold mt-4">Rate-limited &amp; spam-protected</p>
                                 </form>
                             )}
                         </div>
@@ -293,9 +301,14 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                                 </div>
                             </a>
                             {config.contactAddress && (
-                                <div className="relative w-full h-40 rounded-2xl overflow-hidden bg-stone-100 border border-stone-200 flex items-center justify-center">
-                                    <MapPin className="w-8 h-8 text-amber-600 opacity-20" />
-                                </div>
+                                <a
+                                    href={`https://maps.google.com/?q=${encodeURIComponent(config.contactAddress)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-full py-2.5 px-4 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-stone-700 hover:border-amber-500 text-center transition"
+                                >
+                                    Open in Google Maps
+                                </a>
                             )}
                         </div>
 

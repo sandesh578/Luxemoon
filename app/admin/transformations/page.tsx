@@ -1,30 +1,52 @@
 import { prisma } from '@/lib/prisma';
+import { Prisma } from '@prisma/client';
 import AdminTransformationsClient from './AdminTransformationsClient';
 import { verifyAdmin } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminTransformations() {
-    await verifyAdmin();
+const PAGE_SIZE = 18;
 
-    const transformations = await prisma.transformation.findMany({
-        orderBy: { createdAt: 'desc' },
-        include: { product: { select: { name: true } } }
-    });
+export default async function AdminTransformations({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; q?: string }>;
+}) {
+  await verifyAdmin();
+  const sp = await searchParams;
+  const page = Math.max(1, Number.parseInt(sp.page || '1', 10) || 1);
+  const q = (sp.q || '').trim();
 
-    const products = await prisma.product.findMany({
-        where: { isDeleted: false },
-        select: { id: true, name: true },
-        orderBy: { name: 'asc' }
-    });
+  const where: Prisma.TransformationWhereInput = q
+    ? {
+        OR: [
+          { caption: { contains: q, mode: 'insensitive' } },
+          { product: { name: { contains: q, mode: 'insensitive' } } },
+        ],
+      }
+    : {};
 
-    return (
-        <AdminTransformationsClient
-            transformations={transformations.map(t => ({
-                ...t,
-                createdAt: t.createdAt.toISOString()
-            })) as any}
-            products={products}
-        />
-    );
+  const [totalCount, transformations] = await Promise.all([
+    prisma.transformation.count({ where }),
+    prisma.transformation.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      include: { product: { select: { name: true } } },
+    }),
+  ]);
+
+  return (
+    <AdminTransformationsClient
+      transformations={transformations.map((t) => ({
+        ...t,
+        createdAt: t.createdAt.toISOString(),
+      }))}
+      page={page}
+      totalPages={Math.max(1, Math.ceil(totalCount / PAGE_SIZE))}
+      totalCount={totalCount}
+      q={q}
+    />
+  );
 }

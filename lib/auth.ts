@@ -1,44 +1,84 @@
-import { cookies } from "next/headers";
-import { encrypt, decrypt } from "./auth-edge";
+import { cookies } from 'next/headers';
+import { encrypt, decrypt } from './auth-edge';
+import { prisma } from './prisma';
 
-// Re-export encrypt and decrypt for server-side usage
 export { encrypt, decrypt };
 
 // ─── ADMIN SESSION ──────────────────────────────
 
-export async function getSession() {
-  const session = (await cookies()).get("session")?.value;
+export interface AdminSession {
+  email: string;
+  role: 'admin';
+}
+
+export async function getSession(): Promise<AdminSession | null> {
+  const session = (await cookies()).get('session')?.value;
   if (!session) return null;
   try {
-    return await decrypt(session);
-  } catch (error) {
+    const payload = await decrypt(session);
+    if (payload.role !== 'admin' || typeof payload.email !== 'string' || !payload.email) {
+      return null;
+    }
+    return { email: payload.email, role: 'admin' };
+  } catch {
     return null;
   }
 }
 
+export async function clearAdminSession(): Promise<void> {
+  (await cookies()).delete('session');
+}
+
 /**
  * Verify that the current request is from an authenticated admin.
- * Throws an error if not authenticated.
  */
-export async function verifyAdmin() {
+export async function verifyAdmin(): Promise<AdminSession> {
   const session = await getSession();
   if (!session) {
-    throw new Error("Unauthorized");
+    throw new Error('Unauthorized');
   }
+  return session;
 }
 
 // ─── USER SESSION ───────────────────────────────
 
 export async function getUserSession(): Promise<{ userId: string; email: string; name: string } | null> {
-  const session = (await cookies()).get("user-session")?.value;
+  const session = (await cookies()).get('user-session')?.value;
   if (!session) return null;
   try {
     const payload = await decrypt(session);
-    if (payload.role !== 'user' || !payload.userId) return null;
+    if (payload.role !== 'user' || typeof payload.userId !== 'string' || !payload.userId) {
+      return null;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        isActive: true,
+        passwordUpdatedAt: true,
+      },
+    });
+
+    if (!user || !user.isActive) {
+      return null;
+    }
+
+    if (user.passwordUpdatedAt) {
+      const updatedMs = user.passwordUpdatedAt.getTime();
+      if (typeof payload.issuedAtMs === 'number') {
+        if (payload.issuedAtMs < updatedMs) return null;
+      } else if (typeof payload.iat === 'number') {
+        if (payload.iat * 1000 < updatedMs - 1000) return null;
+      }
+    }
+
     return {
-      userId: payload.userId as string,
-      email: payload.email as string,
-      name: payload.name as string,
+      userId: user.id,
+      email: user.email,
+      name: user.name,
     };
   } catch {
     return null;
@@ -51,16 +91,17 @@ export async function setUserSession(user: { id: string; email: string; name: st
     email: user.email,
     name: user.name,
     role: 'user',
+    issuedAtMs: Date.now(),
   });
-  (await cookies()).set("user-session", token, {
+  (await cookies()).set('user-session', token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
     maxAge: 60 * 60 * 24, // 24h
-    path: "/",
+    path: '/',
   });
 }
 
 export async function clearUserSession() {
-  (await cookies()).delete("user-session");
+  (await cookies()).delete('user-session');
 }

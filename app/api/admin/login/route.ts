@@ -1,20 +1,30 @@
 import { NextResponse } from 'next/server';
-import { headers } from 'next/headers';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { encrypt } from '@/lib/auth-edge';
 import { validateServerEnv } from '@/lib/env';
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
+import { getClientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
 validateServerEnv();
 
-const adminEmail = process.env.ADMIN_EMAIL;
-const adminPass = process.env.ADMIN_PASSWORD;
+function constantTimeEquals(a: string, b: string): boolean {
+  const digestA = createHash('sha256').update(a).digest();
+  const digestB = createHash('sha256').update(b).digest();
+  return timingSafeEqual(digestA, digestB);
+}
 
-if (!adminEmail || !adminPass) {
+const rawAdminEmail = process.env.ADMIN_EMAIL;
+const rawAdminPass = process.env.ADMIN_PASSWORD;
+
+if (!rawAdminEmail || !rawAdminPass) {
   throw new Error('Missing required environment variables: ADMIN_EMAIL, ADMIN_PASSWORD');
 }
+
+const adminEmail: string = rawAdminEmail;
+const adminPass: string = rawAdminPass;
 
 async function safeCountRecentFailedAttempts(ip: string) {
   try {
@@ -54,9 +64,7 @@ async function safeClearFailedAttempts(ip: string) {
 export async function POST(req: Request) {
   try {
     const { email, password } = await req.json();
-    const headersList = await headers();
-    const forwardedFor = headersList.get('x-forwarded-for');
-    const ip = forwardedFor ? forwardedFor.split(',')[0] : 'unknown';
+    const ip = getClientIp(req);
 
     const recentFailedAttempts = await safeCountRecentFailedAttempts(ip);
 
@@ -68,11 +76,16 @@ export async function POST(req: Request) {
       );
     }
 
-    const isValid = email === adminEmail && password === adminPass;
+    const submittedEmail = typeof email === 'string' ? email.trim() : '';
+    const submittedPassword = typeof password === 'string' ? password : '';
+
+    const isValid =
+      constantTimeEquals(submittedEmail.toLowerCase(), adminEmail.toLowerCase()) &&
+      constantTimeEquals(submittedPassword, adminPass);
 
     if (!isValid) {
-      await safeRecordLoginAttempt(ip, email, false);
-      logger.warn('Invalid admin login attempt', { ip, email });
+      await safeRecordLoginAttempt(ip, submittedEmail, false);
+      logger.warn('Invalid admin login attempt', { ip, email: submittedEmail });
       return NextResponse.json(
         { error: 'Incorrect admin email or password.' },
         { status: 401 }
@@ -80,9 +93,9 @@ export async function POST(req: Request) {
     }
 
     await safeClearFailedAttempts(ip);
-    await safeRecordLoginAttempt(ip, email, true);
+    await safeRecordLoginAttempt(ip, submittedEmail, true);
 
-    const token = await encrypt({ email, role: 'admin' });
+    const token = await encrypt({ email: adminEmail, role: 'admin' });
 
     const response = NextResponse.json({ success: true });
     response.cookies.set('session', token, {

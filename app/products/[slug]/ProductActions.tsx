@@ -1,13 +1,17 @@
 'use client';
 import { useState } from 'react';
 import { Minus, Plus, MessageCircle, Check, Link as LinkIcon } from 'lucide-react';
-import { useCart } from '@/components/Providers';
+import { useCart, useConfig } from '@/components/Providers';
 import { Product } from '@/components/Providers';
+import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
+import { WhatsAppQuickOrderModal } from '@/components/WhatsAppQuickOrderModal';
 
 export const ProductActions = ({ product }: { product: Product }) => {
   const [qty, setQty] = useState(1);
   const { addToCart } = useCart();
+  const config = useConfig();
   const [copied, setCopied] = useState(false);
+  const [waOpen, setWaOpen] = useState(false);
 
   const handleCopy = async () => {
     try {
@@ -19,9 +23,14 @@ export const ProductActions = ({ product }: { product: Product }) => {
     }
   };
 
-  const handleWhatsApp = () => {
-    const text = `Check out this ${product.name} from Luxe Moon!\n${window.location.href}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  const handleWhatsAppShare = () => {
+    const templates = resolveWhatsAppTemplates(config.whatsappTemplates);
+    const text = renderWhatsAppTemplate(templates.productInquiry, {
+      storeName: config.storeName || 'Luxe Moon Nepal',
+      productName: product.name,
+      productUrl: window.location.href,
+    });
+    window.open(buildWhatsAppUrl(config.whatsappNumber, text), '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -43,20 +52,30 @@ export const ProductActions = ({ product }: { product: Product }) => {
           </button>
         </div>
         <button 
-          className="flex-1 py-4 text-lg bg-gradient-to-r from-amber-600 to-amber-500 text-white shadow-lg rounded-2xl font-bold disabled:opacity-50" 
+          className="flex-1 py-4 text-lg bg-gradient-to-r from-[#5C3A21] to-[#C7782A] text-white shadow-lg rounded-2xl font-bold disabled:opacity-50" 
           onClick={() => addToCart(product, qty)}
           disabled={product.stock <= 0}
         >
           {product.stock > 0 ? 'ADD TO CART' : 'OUT OF STOCK'}
         </button>
       </div>
-      
-      <div className="flex flex-col sm:flex-row gap-3 mt-2">
-        <button 
-          onClick={handleWhatsApp} 
-          className="flex-1 flex items-center justify-center gap-2 px-6 py-3 border-2 border-green-500 text-green-600 rounded-2xl hover:bg-green-50 font-bold text-sm"
+
+      {product.stock > 0 && config.whatsappOrderEnabled !== false && (
+        <button
+          type="button"
+          onClick={() => setWaOpen(true)}
+          className="w-full py-3.5 px-6 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold rounded-2xl flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all"
         >
-          <MessageCircle className="w-4 h-4" /> Share on WhatsApp
+          <MessageCircle className="w-5 h-5" /> ORDER INSTANTLY ON WHATSAPP
+        </button>
+      )}
+      
+      <div className="flex flex-col sm:flex-row gap-3 mt-1">
+        <button 
+          onClick={handleWhatsAppShare} 
+          className="flex-1 flex items-center justify-center gap-2 px-6 py-3 border-2 border-emerald-500 text-emerald-700 rounded-2xl hover:bg-emerald-50 font-bold text-sm"
+        >
+          <MessageCircle className="w-4 h-4" /> Ask on WhatsApp
         </button>
         <button 
           onClick={handleCopy}
@@ -66,6 +85,19 @@ export const ProductActions = ({ product }: { product: Product }) => {
           {copied ? 'Link Copied!' : 'Copy Link'}
         </button>
       </div>
+
+      <WhatsAppQuickOrderModal
+        isOpen={waOpen}
+        onClose={() => setWaOpen(false)}
+        items={[{
+          id: product.id,
+          name: product.name,
+          priceInside: product.priceInside,
+          priceOutside: product.priceOutside,
+          quantity: qty,
+          image: product.images?.[0],
+        }]}
+      />
     </div>
   );
 };

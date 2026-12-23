@@ -17,6 +17,7 @@ export interface CommunityReview {
     slug: string;
     name: string;
     priceInside: number;
+    priceOutside?: number;
     originalPrice?: number | null;
     image: string;
   };
@@ -136,7 +137,7 @@ function CommunityVideoCard({
         </div>
         {review.product && (
           <QuickAddButton
-            product={{ ...(review.product as any), priceOutside: review.product.priceInside }}
+            product={{ ...(review.product as any), priceOutside: review.product.priceOutside ?? review.product.priceInside }}
             label="ADD +"
             showIcon={false}
             className={`

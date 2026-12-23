@@ -6,6 +6,7 @@ const PRODUCT_SLUGS = [
   'anti-hair-fall-shampoo',
   'shining-silk-hair-mask',
   'soft-silky-serum',
+  'nano-botox-3-step-combo',
 ] as const;
 
 async function main() {
@@ -116,8 +117,9 @@ async function main() {
     },
   ];
 
+  const upsertedIds: string[] = [];
   for (const product of products) {
-    await prisma.product.upsert({
+    const saved = await prisma.product.upsert({
       where: { slug: product.slug },
       update: {
         ...product,
@@ -144,7 +146,83 @@ async function main() {
         isBestSeller: true,
       },
     });
+    upsertedIds.push(saved.id);
   }
+
+  // Complete 3-Step Routine Combo Bundle
+  await prisma.product.upsert({
+    where: { slug: 'nano-botox-3-step-combo' },
+    update: {
+      name: 'Luxe Moon Nano Botox 4-in-1 Complete 3-Step Combo Kit',
+      description:
+        'Complete salon-grade Korean routine: Anti-Hair Fall Shampoo + Shining Silk Hair Mask + Soft & Silky Serum.',
+      marketingDescription:
+        '<p>Save more with the full <strong>3-Step Nano Botox Biotin + Keratin 4-in-1 Routine</strong>. Cleanse, deeply repair, and seal glossy shine for Nepali weather and water conditions.</p>',
+      ingredients:
+        'Biotin (Vitamin B7), Hydrolyzed Keratin, Argan Oil, Panthenol, Botanical Extract Blend.',
+      howToUse:
+        'Step 1: Shampoo on wet scalp. Step 2: Apply Hair Mask for 5-10 mins & rinse. Step 3: Smooth Serum onto damp or dry lengths.',
+      features: ['Complete 3-Step System', 'Sulfate-Free', 'Paraben-Free', 'Free Valley Delivery'],
+      benefits: ['Complete hair fall & frizz solution', 'Best value bundle savings', 'Salon glass-glow at home'],
+      tags: ['combo', 'bundle', '3-step', '4-in-1'],
+      images: ['/products/combo.png', '/products/shampoo.jpg', '/products/mask.jpg', '/products/serum.jpg'],
+      priceInside: 5200,
+      priceOutside: 5400,
+      originalPrice: 7000,
+      stock: 50,
+      isBundle: true,
+      bundleItemIds: upsertedIds,
+      categoryId: category.id,
+      isActive: true,
+      isArchived: false,
+      isDraft: false,
+      isFeatured: true,
+      isNew: true,
+      isBestSeller: true,
+      deletedAt: null,
+      faqs: [
+        { question: 'What is included in the 3-Step Combo?', answer: '500ml Anti-Hair Fall Shampoo, 500ml Shining Silk Hair Mask, and 100ml Soft & Silky Serum.' },
+        { question: 'Is delivery free across Nepal?', answer: 'Yes! Orders NPR 5,000+ qualify for free delivery across Nepal.' },
+      ],
+      seoTitle: 'Nano Botox 3-Step Complete Combo Kit | Luxe Moon Nepal',
+      seoDescription: 'Complete 3-step Korean Nano Botox haircare bundle in Nepal with free delivery and Cash on Delivery.',
+    },
+    create: {
+      slug: 'nano-botox-3-step-combo',
+      name: 'Luxe Moon Nano Botox 4-in-1 Complete 3-Step Combo Kit',
+      description:
+        'Complete salon-grade Korean routine: Anti-Hair Fall Shampoo + Shining Silk Hair Mask + Soft & Silky Serum.',
+      marketingDescription:
+        '<p>Save more with the full <strong>3-Step Nano Botox Biotin + Keratin 4-in-1 Routine</strong>. Cleanse, deeply repair, and seal glossy shine for Nepali weather and water conditions.</p>',
+      ingredients:
+        'Biotin (Vitamin B7), Hydrolyzed Keratin, Argan Oil, Panthenol, Botanical Extract Blend.',
+      howToUse:
+        'Step 1: Shampoo on wet scalp. Step 2: Apply Hair Mask for 5-10 mins & rinse. Step 3: Smooth Serum onto damp or dry lengths.',
+      features: ['Complete 3-Step System', 'Sulfate-Free', 'Paraben-Free', 'Free Valley Delivery'],
+      benefits: ['Complete hair fall & frizz solution', 'Best value bundle savings', 'Salon glass-glow at home'],
+      tags: ['combo', 'bundle', '3-step', '4-in-1'],
+      images: ['/products/combo.png', '/products/shampoo.jpg', '/products/mask.jpg', '/products/serum.jpg'],
+      priceInside: 5200,
+      priceOutside: 5400,
+      originalPrice: 7000,
+      stock: 50,
+      isBundle: true,
+      bundleItemIds: upsertedIds,
+      categoryId: category.id,
+      isActive: true,
+      isArchived: false,
+      isDraft: false,
+      isFeatured: true,
+      isNew: true,
+      isBestSeller: true,
+      faqs: [
+        { question: 'What is included in the 3-Step Combo?', answer: '500ml Anti-Hair Fall Shampoo, 500ml Shining Silk Hair Mask, and 100ml Soft & Silky Serum.' },
+        { question: 'Is delivery free across Nepal?', answer: 'Yes! Orders NPR 5,000+ qualify for free delivery across Nepal.' },
+      ],
+      seoTitle: 'Nano Botox 3-Step Complete Combo Kit | Luxe Moon Nepal',
+      seoDescription: 'Complete 3-step Korean Nano Botox haircare bundle in Nepal with free delivery and Cash on Delivery.',
+    },
+  });
 
   await prisma.product.updateMany({
     where: { slug: { notIn: [...PRODUCT_SLUGS] } },
@@ -159,30 +237,44 @@ async function main() {
   await prisma.siteConfig.upsert({
     where: { id: 1 },
     update: {
-      storeName: 'LuxeMoon',
-      bannerText: 'Nano Botox Biotin + Keratin 4-in-1',
+      storeName: 'Luxe Moon Nepal',
+      bannerText: 'Rooted in Korea. Crafted for Nepal.',
+      currencyCode: 'NPR',
+      languageToggleEnabled: true,
+      whatsappNumber: '+977 9800000000',
+      whatsappOrderEnabled: true,
+      qrPaymentEnabled: true,
+      qrPaymentInstructions:
+        'Scan with Fonepay, eSewa, or Khalti, then enter your transaction code or send the screenshot on WhatsApp.',
       contactPhone: '+977 9800000000',
       contactEmail: 'hello@luxemoonbeauty.com',
-      contactAddress: 'Kathmandu',
+      contactAddress: 'Durbarmarg, Kathmandu, Nepal',
       deliveryChargeInside: 0,
       deliveryChargeOutside: 150,
       freeDeliveryThreshold: 5000,
       estimatedDeliveryInside: '1-2 days',
       estimatedDeliveryOutside: '3-5 days',
-      metaTitle: 'LuxeMoon Nano Botox 4-in-1 | Official Haircare Store',
+      metaTitle: 'Luxe Moon Nepal | Official Korean Haircare & Nano Botox 4-in-1',
       metaDescription:
-        'Official LuxeMoon store for Nano Botox Biotin + Keratin 4-in-1 haircare: Anti-Hair Fall Shampoo, Shining Silk Hair Mask, and Soft & Silky Hair Serum.',
+        'Official Luxe Moon Nepal store for Nano Botox Biotin + Keratin 4-in-1 haircare: Shampoo, Hair Mask, Serum & 3-Step Combo with Cash on Delivery & WhatsApp Orders across Nepal.',
       footerContent:
-        '3-step haircare system built for stronger roots, deep nourishment, and smooth frizz-controlled shine.',
+        '<p>3-step Korean Nano Botox haircare system built for stronger roots, deep nourishment, and frizz-controlled glass shine across Nepal.</p>',
       festiveSaleEnabled: true,
     },
     create: {
       id: 1,
-      storeName: 'LuxeMoon',
-      bannerText: 'Nano Botox Biotin + Keratin 4-in-1',
+      storeName: 'Luxe Moon Nepal',
+      bannerText: 'Rooted in Korea. Crafted for Nepal.',
+      currencyCode: 'NPR',
+      languageToggleEnabled: true,
+      whatsappNumber: '+977 9800000000',
+      whatsappOrderEnabled: true,
+      qrPaymentEnabled: true,
+      qrPaymentInstructions:
+        'Scan with Fonepay, eSewa, or Khalti, then enter your transaction code or send the screenshot on WhatsApp.',
       contactPhone: '+977 9800000000',
       contactEmail: 'hello@luxemoonbeauty.com',
-      contactAddress: 'Kathmandu',
+      contactAddress: 'Durbarmarg, Kathmandu, Nepal',
       deliveryChargeInside: 0,
       deliveryChargeOutside: 150,
       freeDeliveryThreshold: 5000,
@@ -191,11 +283,11 @@ async function main() {
       estimatedDeliveryInside: '1-2 days',
       estimatedDeliveryOutside: '3-5 days',
       globalDiscountPercent: 0,
-      metaTitle: 'LuxeMoon Nano Botox 4-in-1 | Official Haircare Store',
+      metaTitle: 'Luxe Moon Nepal | Official Korean Haircare & Nano Botox 4-in-1',
       metaDescription:
-        'Official LuxeMoon store for Nano Botox Biotin + Keratin 4-in-1 haircare: Anti-Hair Fall Shampoo, Shining Silk Hair Mask, and Soft & Silky Hair Serum.',
+        'Official Luxe Moon Nepal store for Nano Botox Biotin + Keratin 4-in-1 haircare: Shampoo, Hair Mask, Serum & 3-Step Combo with Cash on Delivery & WhatsApp Orders across Nepal.',
       footerContent:
-        '3-step haircare system built for stronger roots, deep nourishment, and smooth frizz-controlled shine.',
+        '<p>3-step Korean Nano Botox haircare system built for stronger roots, deep nourishment, and smooth frizz-controlled shine across Nepal.</p>',
       emailNotificationsEnabled: false,
       smsNotificationsEnabled: false,
       festiveSaleEnabled: true,
@@ -210,12 +302,20 @@ async function main() {
           image: '/products/combo.png',
           title: 'Nano Botox 4-in-1',
           subtitle:
-            'Shampoo + Hair Mask + Hair Serum. Build stronger, smoother, shinier hair in a complete 3-step routine.',
+            'Salon-grade Korean Shampoo + Silk Hair Mask + Hair Serum. Nationwide Nepal delivery with Cash on Delivery & WhatsApp ordering.',
           link: '/shop',
           buttonText: 'SHOP 3-STEP ROUTINE',
         },
+        {
+          image: '/products/shampoo.jpg',
+          title: 'Stronger Roots. Zero Frizz.',
+          subtitle:
+            'Biotin + Hydrolyzed Keratin engineered for glossy, manageable hair — delivered across all 77 districts of Nepal.',
+          link: '/products/anti-hair-fall-shampoo',
+          buttonText: 'EXPLORE SHAMPOO',
+        },
       ],
-      noticeBarText: 'Sulfate-Free | Paraben-Free | Silicone-Free',
+      noticeBarText: 'Free Delivery Over NPR 5,000 • Cash on Delivery & Instant WhatsApp Orders Across Nepal',
       noticeBarEnabled: true,
       banners: [
         {

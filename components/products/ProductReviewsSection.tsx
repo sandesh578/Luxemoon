@@ -495,7 +495,7 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
               <label className="mb-3 block text-xs font-bold uppercase tracking-widest text-stone-400">Overall Rating</label>
               <div className="flex gap-2">
                 {[1, 2, 3, 4, 5].map((star) => (
-                  <button key={star} type="button" onClick={() => setReviewForm((previous) => ({ ...previous, rating: star }))} className="group relative">
+                  <button key={star} type="button" aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`} onClick={() => setReviewForm((previous) => ({ ...previous, rating: star }))} className="group relative">
                     <Star className={`h-8 w-8 transition-all duration-300 ${star <= reviewForm.rating ? 'scale-110 fill-amber-400 text-amber-400' : 'text-stone-200 hover:text-stone-300'}`} />
                   </button>
                 ))}
@@ -510,7 +510,7 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
               </div>
               <div className="space-y-1.5">
                 <label className="block text-[10px] font-bold uppercase tracking-widest text-stone-400">Location</label>
-                <input maxLength={100} value={reviewForm.address} onChange={(event) => setReviewForm((previous) => ({ ...previous, address: event.target.value }))} className="w-full rounded-xl bg-stone-50 px-4 py-3 text-sm transition-all focus:ring-2 focus:ring-amber-200 border-none" placeholder="e.g. New York, USA" />
+                <input maxLength={100} value={reviewForm.address} onChange={(event) => setReviewForm((previous) => ({ ...previous, address: event.target.value }))} className="w-full rounded-xl bg-stone-50 px-4 py-3 text-sm transition-all focus:ring-2 focus:ring-amber-200 border-none" placeholder="e.g. Kathmandu, Nepal" />
               </div>
             </div>
 
@@ -525,7 +525,7 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
                 {reviewForm.images.map((image, index) => (
                   <div key={index} className="group relative h-24 w-24 overflow-hidden rounded-2xl border border-stone-100 shadow-sm">
                     <Image src={optimizeImage(image)} alt="" fill className="object-cover" />
-                    <button type="button" onClick={() => setReviewForm((previous) => ({ ...previous, images: previous.images.filter((_, currentIndex) => currentIndex !== index) }))} className="absolute right-1 top-1 rounded-full bg-white/90 p-1 shadow-md opacity-0 transition-opacity group-hover:opacity-100">
+                    <button type="button" aria-label="Remove uploaded image" onClick={() => setReviewForm((previous) => ({ ...previous, images: previous.images.filter((_, currentIndex) => currentIndex !== index) }))} className="absolute right-1 top-1 rounded-full bg-white/90 p-1 shadow-md opacity-0 transition-opacity group-hover:opacity-100">
                       <Plus className="h-4 w-4 rotate-45" />
                     </button>
                   </div>
@@ -534,7 +534,7 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
                 {reviewForm.video && (
                   <div className="group relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl bg-stone-900 shadow-sm">
                     <Play className="h-8 w-8 text-white" />
-                    <button type="button" onClick={() => setReviewForm((previous) => ({ ...previous, video: null }))} className="absolute right-1 top-1 rounded-full bg-white/90 p-1 shadow-md opacity-0 transition-opacity group-hover:opacity-100">
+                    <button type="button" aria-label="Remove uploaded video" onClick={() => setReviewForm((previous) => ({ ...previous, video: null }))} className="absolute right-1 top-1 rounded-full bg-white/90 p-1 shadow-md opacity-0 transition-opacity group-hover:opacity-100">
                       <Plus className="h-4 w-4 rotate-45" />
                     </button>
                   </div>

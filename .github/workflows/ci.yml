@@ -1,0 +1,31 @@
+name: Luxe Moon Nepal CI
+
+on:
+  push:
+    branches: [luxemoonNepal, feat/luxemoon-nepal, aws-amplify, main]
+  pull_request:
+    branches: [luxemoonNepal, feat/luxemoon-nepal, aws-amplify, main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:unit
+      - name: Production Build Verification
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/luxemoon
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/luxemoon
+          JWT_SECRET: ci-only-placeholder-secret-not-used-in-prod
+          ADMIN_EMAIL: admin@example.com
+          ADMIN_PASSWORD: ci-placeholder-password
+          NEXT_PUBLIC_SITE_URL: https://www.luxemoonbeauty.com
+        run: npm run build

@@ -1,18 +1,35 @@
 import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
 
 export const runtime = 'nodejs';
 
 /**
  * Lightweight health-check endpoint.
- * Purpose: Keep the AWS Lambda warm by being pinged every 5 minutes
- * via UptimeRobot / BetterStack / any uptime monitor.
- * A warm Lambda = no cold start = page loads in <500ms instead of 20s+.
- *
- * Setup: https://uptimerobot.com → New Monitor → HTTP(s) → your-domain.com/api/health → 5 min
+ * Pass `?db=1` for readiness verification against PostgreSQL.
  */
-export async function GET() {
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const checkDb = url.searchParams.get('db') === '1';
+
+  if (checkDb) {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+    } catch {
+      return NextResponse.json(
+        { status: 'degraded', db: 'unreachable', ts: Date.now() },
+        {
+          status: 503,
+          headers: {
+            'Cache-Control': 'no-store, no-cache',
+            'X-Robots-Tag': 'noindex',
+          },
+        }
+      );
+    }
+  }
+
   return NextResponse.json(
-    { status: 'ok', ts: Date.now() },
+    { status: 'ok', ...(checkDb ? { db: 'connected' } : {}), ts: Date.now() },
     {
       status: 200,
       headers: {

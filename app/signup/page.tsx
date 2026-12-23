@@ -69,7 +69,7 @@ export default function SignupPage() {
   };
 
   return (
-    <motion.main
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.35, ease: 'easeOut' }}
@@ -157,7 +157,7 @@ export default function SignupPage() {
           </div>
         </div>
       </div>
-    </motion.main>
+    </motion.div>
   );
 }
 

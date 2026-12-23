@@ -3,12 +3,13 @@ import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { Suspense } from 'react';
 import { prisma } from '@/lib/prisma';
-import { ChevronRight, Star, ShieldCheck, Zap, ArrowRight } from 'lucide-react';
+import { ChevronRight, Star, ShieldCheck, Zap, ArrowRight, MessageCircle, Truck } from 'lucide-react';
 import { translate, type Locale, DEFAULT_LOCALE } from '@/lib/i18n';
 import { unstable_cache } from 'next/cache';
 import { formatCurrency } from '@/lib/currency';
 import { getSiteConfig } from '@/lib/settings-server';
 import { sanitizeAdminHtml } from '@/lib/sanitize-admin-html';
+import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
 
 // ─── ISR: statically generate this page and revalidate every 5 minutes ───────
 // Removing the cookies() read (getLocaleServer) was the critical change —
@@ -46,10 +47,10 @@ const QuickAddButton = dynamic(() => import('@/components/QuickAddButton').then(
 
 // ─── Default slide used when hero DB query fails or returns empty ─────────────
 const DEFAULT_HERO_SLIDE = {
-  image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?q=80&w=2574&auto=format&fit=crop',
+  image: '/products/combo.png',
   title: 'Nano Botox 4-in-1',
   subtitle:
-    'Shampoo + Hair Mask + Hair Serum. Build stronger, smoother, shinier hair in a complete 3-step routine.',
+    'Shampoo + Hair Mask + Hair Serum. Build stronger, smoother, shinier hair with Cash on Delivery & WhatsApp orders across Nepal.',
   link: '/shop',
   buttonText: 'SHOP 3-STEP ROUTINE',
 };
@@ -176,10 +177,16 @@ const getCachedHomepageData = unstable_cache(
       nanoplastiaProducts,
       communityReviews: fullCommunityReviews,
       currencyCode: config.currencyCode,
+      storeName: config.storeName,
+      whatsappNumber: config.whatsappNumber,
+      whatsappTemplates: config.whatsappTemplates,
+      freeDeliveryThreshold: config.freeDeliveryThreshold,
+      estimatedDeliveryInside: config.estimatedDeliveryInside,
+      estimatedDeliveryOutside: config.estimatedDeliveryOutside,
     } as const;
   },
-  ['home-page-data-v2'], // Bumped cache key
-  { tags: ['products', 'homepage-content'], revalidate: 300 }
+  ['home-page-data-v4'], // Bumped cache key
+  { tags: ['products', 'homepage-content', 'config'], revalidate: 300 }
 );
 
 // ─── Skeleton: shown while HomeContent is streaming in ───────────────────────
@@ -236,10 +243,23 @@ async function HomeContent({ locale }: { locale: Locale }) {
     nanoplastiaProducts,
     communityReviews,
     currencyCode: cachedCurrencyCode,
+    storeName,
+    whatsappNumber,
+    whatsappTemplates,
+    freeDeliveryThreshold,
+    estimatedDeliveryInside,
+    estimatedDeliveryOutside,
   } = homeData;
 
-  const currencyCode = cachedCurrencyCode === 'NPR' ? 'NPR' : 'USD';
+  const currencyCode = cachedCurrencyCode === 'USD' ? 'USD' : 'NPR';
   const formatPrice = (amount: number) => formatCurrency(amount, currencyCode);
+  const waTemplates = resolveWhatsAppTemplates(whatsappTemplates);
+  const nepalWhatsAppUrl = buildWhatsAppUrl(
+    whatsappNumber,
+    renderWhatsAppTemplate(waTemplates.conciergeHeroOrder, {
+      storeName: storeName || 'Luxe Moon Nepal',
+    })
+  );
 
   return (
     <>
@@ -262,8 +282,8 @@ async function HomeContent({ locale }: { locale: Locale }) {
       <div className="bg-stone-900 overflow-hidden py-3.5 md:py-4 border-y border-stone-800">
         <div className="max-w-7xl mx-auto px-4 flex flex-wrap justify-center md:justify-between items-center gap-6 md:gap-4">
           <TrustItem icon={<Star className="w-4 h-4 text-amber-500" />} text={t('home.trustPremiumFormula')} />
-          <TrustItem icon={<ShieldCheck className="w-4 h-4 text-amber-500" />} text={t('home.trustDermTested')} />
-          <TrustItem icon={<Zap className="w-4 h-4 text-amber-500" />} text={t('home.trustGlassFinish')} />
+          <TrustItem icon={<Truck className="w-4 h-4 text-amber-500" />} text={`Cash on Delivery • ${estimatedDeliveryInside} Valley`} />
+          <TrustItem icon={<MessageCircle className="w-4 h-4 text-[#25D366]" />} text="Instant WhatsApp Ordering" />
           <TrustItem icon={<ShieldCheck className="w-4 h-4 text-amber-500" />} text={t('home.trustAuthentic')} />
         </div>
       </div>
@@ -370,6 +390,9 @@ async function HomeContent({ locale }: { locale: Locale }) {
                           {derivedDiscount}% OFF
                         </span>
                       )}
+                      <span className="absolute top-4 right-4 bg-stone-950/75 backdrop-blur-md text-amber-200 border border-white/15 text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-widest z-10">
+                        Step {i + 1}
+                      </span>
                       <div className="absolute inset-0 bg-gradient-to-t from-stone-900/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                     </Link>
                     <h3 className="font-serif text-lg md:text-xl text-white mb-2 group-hover:text-amber-500 transition-colors">
@@ -487,6 +510,39 @@ async function HomeContent({ locale }: { locale: Locale }) {
         </section>
       )}
 
+      {/* 9.5 Nepal WhatsApp & Nationwide Delivery Concierge */}
+      <section className="py-14 px-4 bg-[#FDFCFB]">
+        <div className="max-w-7xl mx-auto rounded-3xl bg-gradient-to-r from-[#1C1917] via-[#2C1E14] to-[#3D2616] text-white p-8 md:p-12 shadow-xl border border-stone-800 flex flex-col lg:flex-row items-center justify-between gap-8">
+          <div className="space-y-3 max-w-2xl text-center lg:text-left">
+            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">
+              <MessageCircle className="w-4 h-4" /> Nepal Concierge &amp; Fast Dispatch
+            </span>
+            <h2 className="font-serif text-2xl md:text-4xl font-semibold tracking-tight">
+              Need Help Choosing Your Haircare Routine?
+            </h2>
+            <p className="text-stone-300 text-sm md:text-base leading-relaxed">
+              Order directly on WhatsApp in 30 seconds or pay via Cash on Delivery / Fonepay QR. Inside Kathmandu Valley: {estimatedDeliveryInside} • Outside Valley (77 Districts): {estimatedDeliveryOutside}. Free delivery above {formatPrice(freeDeliveryThreshold)}.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+            <a
+              href={nepalWhatsAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-7 py-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
+            >
+              <MessageCircle className="w-5 h-5" /> Order on WhatsApp
+            </a>
+            <Link
+              href="/products/nano-botox-3-step-combo"
+              className="px-7 py-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+            >
+              Shop 3-Step Combo <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* 10. Brand Values Grid */}
       <section className="py-16 md:py-20 lg:py-24 px-4 bg-stone-900 text-[#F6EFE7]">
         <StaggerContainer className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12 text-center">
@@ -529,7 +585,7 @@ export default async function Home() {
   const slides = heroSlides.length > 0 ? heroSlides : [DEFAULT_HERO_SLIDE];
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-[#FDFCFB] via-[#FBF7F2] to-[#F6EFE7]">
+    <div className="min-h-screen bg-gradient-to-b from-[#FDFCFB] via-[#FBF7F2] to-[#F6EFE7]">
       {/* Hero: renders immediately — no product DB query blocking it */}
       <HeroSlider slides={slides} />
 
@@ -537,7 +593,7 @@ export default async function Home() {
       <Suspense fallback={<HomeContentSkeleton />}>
         <HomeContent locale={locale} />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
@@ -603,6 +659,7 @@ function ProductGrid({
                       className="object-cover group-hover:scale-105 transition-transform duration-700"
                       alt={p.name}
                       fill
+                      quality={85}
                       sizes="(max-width: 640px) 50vw, 25vw"
                       // First `priorityCount` images are above the fold — preload them for LCP
                       priority={i < priorityCount}

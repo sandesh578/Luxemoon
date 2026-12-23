@@ -3,14 +3,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useCart, useLocationContext, useConfig, useI18n } from '@/components/Providers';
+import { readCachedSession, writeCachedSession, type SessionState } from '@/lib/session-client';
 import { useRouter } from 'next/navigation';
-import { Loader2, Truck, AlertCircle, Navigation2, User, Phone, Mail, MapPin } from 'lucide-react';
-import { getAreasForRegion, isCoreUrbanArea } from '@/lib/region-data';
+import { Loader2, Truck, AlertCircle, Navigation2, User, Phone, Mail, MapPin, QrCode, Banknote } from 'lucide-react';
+import { getAreasForRegion, isCoreUrbanArea, SHIPPING_REGIONS } from '@/lib/region-data';
+import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
 import { z } from 'zod';
 
 const CheckoutFormSchema = z.object({
   customerName: z.string().trim().min(1, 'Please enter your full name so we know who to deliver to.'),
-  phone: z.string().trim().min(7, 'Please enter a valid mobile number.'),
+  phone: z.string().trim().refine((val) => isValidNepalMobile(val), {
+    message: 'Please enter a valid 10-digit Nepal mobile number (e.g. 98XXXXXXXX).',
+  }),
   address: z.string().trim().min(1, 'Kindly provide your delivery address.'),
   province: z.string().optional(),
   district: z.string().optional(),
@@ -90,19 +94,37 @@ export default function CheckoutPage() {
   const [showValidationSummary, setShowValidationSummary] = useState(false);
 
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | undefined>(undefined);
+  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'QR_FONEPAY' | 'QR_ESEWA'>('COD');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [idempotencyKey] = useState(
+    () => `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  );
 
   const [form, setForm] = useState({
-    customerName: '', phone: '', email: '', province: '', district: '',
+    customerName: '', phone: '', email: '', province: 'Bagmati', district: 'Kathmandu',
     address: '', landmark: '', notes: '', website: '',
   });
-  const [deliveryZone, setDeliveryZone] = useState<'inside' | 'outside' | ''>('');
+  const [deliveryZone, setDeliveryZone] = useState<'inside' | 'outside' | ''>('inside');
 
+  const provinces = useMemo(() => Object.keys(SHIPPING_REGIONS), []);
   const districts = useMemo(() => getAreasForRegion(form.province), [form.province]);
 
-  // Auto-fill from user's default address (if logged in)
+  // Auto-fill from user's default address (only when logged in, avoiding 401 console errors for guests)
   useEffect(() => {
     (async () => {
       try {
+        let session = readCachedSession();
+        if (!session) {
+          const sessRes = await fetch('/api/auth/session', { cache: 'no-store' });
+          if (sessRes.ok) {
+            const sessData = (await sessRes.json()) as SessionState;
+            const nextSession: SessionState = sessData?.authenticated ? sessData : { authenticated: false };
+            session = nextSession;
+            writeCachedSession(nextSession);
+          }
+        }
+        if (!session?.authenticated) return;
+
         const [addrRes, profileRes] = await Promise.all([
           fetch('/api/user/addresses'),
           fetch('/api/user/profile'),
@@ -154,7 +176,7 @@ export default function CheckoutPage() {
   }, [form.province, form.district]);
 
 
-  const codFee = config.codFee || 0;
+  const codFee = paymentMethod === 'COD' ? (config.codFee || 0) : 0;
   const estimatedDelivery = isInsideValley ? config.estimatedDeliveryInside : config.estimatedDeliveryOutside;
 
   const set = (key: string, value: string) => setForm(prev => ({ ...prev, [key]: value }));
@@ -221,16 +243,22 @@ export default function CheckoutPage() {
     setLoading(true);
 
     try {
+      const normalizedPhone = normalizeNepalPhone(form.phone);
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
+          phone: normalizedPhone,
           isInsideValley: deliveryZone === 'inside',
+          orderSource: 'WEB',
+          paymentMethod,
+          paymentReference: paymentMethod !== 'COD' && paymentReference.trim() ? paymentReference.trim() : undefined,
+          idempotencyKey,
           items: items.map(i => ({
             productId: i.id,
             quantity: i.quantity,
-            price: isInsideValley ? i.priceInside : i.priceOutside,
+            variantLabel: i.variantLabel || undefined,
           })),
           couponCode: appliedCouponCode || undefined,
         }),
@@ -293,7 +321,7 @@ export default function CheckoutPage() {
                   <label className="block text-sm font-bold text-stone-600 mb-1">{copy.phone} *</label>
                   <div className="relative">
                     <Phone className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input required type="tel" inputMode="numeric" maxLength={10} className={`w-full p-2.5 pl-9 border rounded-lg ${fieldErrors.phone ? 'border-red-300 bg-red-50/30' : 'border-stone-200'}`} value={form.phone} onChange={e => { set('phone', e.target.value.replace(/[^\d]/g, '')); if (fieldErrors.phone) validateField('phone'); }} onBlur={() => validateField('phone')} placeholder={copy.phonePlaceholder} />
+                    <input required type="tel" inputMode="tel" maxLength={18} className={`w-full p-2.5 pl-9 border rounded-lg ${fieldErrors.phone ? 'border-red-300 bg-red-50/30' : 'border-stone-200'}`} value={form.phone} onChange={e => { set('phone', e.target.value.replace(/[^\d+\s-]/g, '')); if (fieldErrors.phone) validateField('phone'); }} onBlur={() => validateField('phone')} placeholder={copy.phonePlaceholder} />
                   </div>
                   {fieldErrors.phone && <p className="text-xs text-red-600 mt-1">{fieldErrors.phone}</p>}
                 </div>
@@ -339,6 +367,36 @@ export default function CheckoutPage() {
                 </div>
               )}
 
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-bold text-stone-600 mb-1">{copy.province}</label>
+                  <select
+                    className="w-full p-2.5 border border-stone-200 rounded-lg bg-white"
+                    value={form.province}
+                    onChange={e => set('province', e.target.value)}
+                  >
+                    <option value="">{copy.selectProvince}</option>
+                    {provinces.map(p => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-stone-600 mb-1">{copy.district}</label>
+                  <select
+                    className="w-full p-2.5 border border-stone-200 rounded-lg bg-white"
+                    value={form.district}
+                    onChange={e => set('district', e.target.value)}
+                    disabled={!form.province}
+                  >
+                    <option value="">{form.province ? copy.selectDistrict : copy.selectProvinceFirst}</option>
+                    {districts.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-sm font-bold text-stone-600 mb-1">{copy.fullAddress} *</label>
                 <AddressAutocompleteField
@@ -369,6 +427,91 @@ export default function CheckoutPage() {
                   <input className="w-full p-2.5 border border-stone-200 rounded-lg" value={form.notes} onChange={e => set('notes', e.target.value)} placeholder={copy.specialInstructions} />
                 </div>
               </div>
+            </div>
+
+            {/* Payment Method */}
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-stone-200 space-y-4">
+              <h2 className="text-lg font-bold text-stone-800">
+                {isNe ? 'भुक्तानी विधि छान्नुहोस्' : 'Payment Method'}
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('COD')}
+                  className={`text-left p-4 rounded-xl border transition-all ${paymentMethod === 'COD' ? 'border-amber-500 bg-amber-50 shadow-sm' : 'border-stone-200 hover:border-amber-200'}`}
+                >
+                  <div className="flex items-center gap-2 font-bold text-stone-900">
+                    <Banknote className="w-4 h-4 text-amber-600" />
+                    {isNe ? 'क्यास अन डेलिभरी (COD)' : 'Cash on Delivery (COD)'}
+                  </div>
+                  <p className="text-xs text-stone-500 mt-1">
+                    {isNe ? 'सामान पाएपछि नगद वा QR मार्फत तिर्नुहोस्।' : 'Pay cash or QR at your doorstep on delivery.'}
+                  </p>
+                </button>
+
+                {config.qrPaymentEnabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('QR_FONEPAY')}
+                    className={`text-left p-4 rounded-xl border transition-all ${paymentMethod !== 'COD' ? 'border-amber-500 bg-amber-50 shadow-sm' : 'border-stone-200 hover:border-amber-200'}`}
+                  >
+                    <div className="flex items-center gap-2 font-bold text-stone-900">
+                      <QrCode className="w-4 h-4 text-amber-600" />
+                      {isNe ? 'Fonepay / eSewa QR भुक्तानी' : 'Fonepay / eSewa / Khalti QR'}
+                    </div>
+                    <p className="text-xs text-stone-500 mt-1">
+                      {isNe ? 'QR स्क्यान गरी तुरुन्त पठाउनुहोस् (०% शुल्क)।' : 'Instant zero-fee QR payment with reference check.'}
+                    </p>
+                  </button>
+                )}
+              </div>
+
+              {paymentMethod !== 'COD' && (
+                <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-3">
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('QR_FONEPAY')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold ${paymentMethod === 'QR_FONEPAY' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-700'}`}
+                    >
+                      Fonepay / Bank QR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('QR_ESEWA')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold ${paymentMethod === 'QR_ESEWA' ? 'bg-emerald-600 text-white' : 'bg-white border border-stone-200 text-stone-700'}`}
+                    >
+                      eSewa / Khalti QR
+                    </button>
+                  </div>
+                  {config.qrPaymentImageUrl && (
+                    <div className="flex justify-center bg-white p-3 rounded-xl border border-stone-200">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={config.qrPaymentImageUrl} alt="Merchant Payment QR" className="w-44 h-44 object-contain rounded-lg" />
+                    </div>
+                  )}
+                  <p className="text-xs text-stone-600 leading-relaxed">
+                    {config.qrPaymentInstructions || 'Scan our merchant QR code or send screenshot via WhatsApp after placing order.'}
+                  </p>
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 font-medium">
+                    {isNe
+                      ? 'QR रिफरेन्स / स्क्रिनसट पठाएपछि हाम्रो टोलीले म्यानुअल रुजु गरेपछि मात्र भुक्तानी प्रमाणित हुनेछ।'
+                      : 'Submitting a QR reference marks payment as "Proof Submitted" until our team verifies settlement.'}
+                  </p>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      {isNe ? 'ट्रान्जेक्सन कोड / रिफरेन्स (ऐच्छिक)' : 'Transaction / Reference ID (Optional)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={paymentReference}
+                      onChange={e => setPaymentReference(e.target.value)}
+                      placeholder="e.g. FP-9842102 or eSewa Ref"
+                      className="w-full p-2.5 text-sm border border-stone-200 rounded-lg bg-white"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </form>
         </div>

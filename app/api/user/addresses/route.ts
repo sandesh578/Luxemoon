@@ -1,6 +1,22 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getUserSession } from '@/lib/auth';
+
+const AddressBodySchema = z.object({
+  fullName: z.string().trim().min(2).max(100),
+  phone: z.string().trim().min(7).max(24),
+  province: z.string().trim().min(1).max(80),
+  district: z.string().trim().min(1).max(80),
+  city: z.string().trim().min(1).max(100),
+  address: z.string().trim().min(3).max(250),
+  landmark: z.string().trim().max(150).optional().nullable(),
+  isDefault: z.boolean().optional(),
+});
+
+const AddressUpdateSchema = AddressBodySchema.partial().extend({
+  id: z.string().trim().min(1),
+});
 
 export async function GET() {
   try {
@@ -13,7 +29,7 @@ export async function GET() {
     });
 
     return NextResponse.json(addresses);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Failed to fetch addresses' }, { status: 500 });
   }
 }
@@ -23,40 +39,50 @@ export async function POST(request: Request) {
     const session = await getUserSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const body = await request.json();
-    const { fullName, phone, province, district, city, address, landmark, isDefault } = body;
-
-    if (!fullName || !phone || !province || !district || !city || !address) {
-      return NextResponse.json({ error: 'All required fields must be filled' }, { status: 400 });
+    const body = await request.json().catch(() => ({}));
+    const parsed = AddressBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'All required fields must be filled' },
+        { status: 400 }
+      );
     }
 
-    // If setting as default, unset other defaults first
-    if (isDefault) {
-      await prisma.address.updateMany({
-        where: { userId: session.userId, isDefault: true },
-        data: { isDefault: false },
+    const d = parsed.data;
+    const newAddress = await prisma.$transaction(async (tx) => {
+      const existingCount = await tx.address.count({ where: { userId: session.userId } });
+      if (existingCount >= 20) {
+        throw new Error('MAX_ADDRESSES');
+      }
+
+      const makeDefault = Boolean(d.isDefault) || existingCount === 0;
+      if (makeDefault) {
+        await tx.address.updateMany({
+          where: { userId: session.userId, isDefault: true },
+          data: { isDefault: false },
+        });
+      }
+
+      return tx.address.create({
+        data: {
+          userId: session.userId,
+          fullName: d.fullName,
+          phone: d.phone,
+          province: d.province,
+          district: d.district,
+          city: d.city,
+          address: d.address,
+          landmark: d.landmark && d.landmark.length > 0 ? d.landmark : null,
+          isDefault: makeDefault,
+        },
       });
-    }
-
-    // If first address, make it default automatically
-    const existingCount = await prisma.address.count({ where: { userId: session.userId } });
-
-    const newAddress = await prisma.address.create({
-      data: {
-        userId: session.userId,
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        province: province.trim(),
-        district: district.trim(),
-        city: city.trim(),
-        address: address.trim(),
-        landmark: landmark?.trim() || null,
-        isDefault: isDefault || existingCount === 0,
-      },
     });
 
     return NextResponse.json(newAddress);
   } catch (error) {
+    if (error instanceof Error && error.message === 'MAX_ADDRESSES') {
+      return NextResponse.json({ error: 'Maximum of 20 saved addresses allowed.' }, { status: 400 });
+    }
     return NextResponse.json({ error: 'Failed to create address' }, { status: 500 });
   }
 }
@@ -66,41 +92,49 @@ export async function PUT(request: Request) {
     const session = await getUserSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const body = await request.json();
-    const { id, fullName, phone, province, district, city, address, landmark, isDefault } = body;
+    const body = await request.json().catch(() => ({}));
+    const parsed = AddressUpdateSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Invalid address payload' },
+        { status: 400 }
+      );
+    }
 
-    if (!id) return NextResponse.json({ error: 'Address ID is required' }, { status: 400 });
+    const { id, isDefault, ...rest } = parsed.data;
 
-    // Verify ownership
     const existing = await prisma.address.findFirst({
       where: { id, userId: session.userId },
     });
     if (!existing) return NextResponse.json({ error: 'Address not found' }, { status: 404 });
 
-    // If setting as default, unset other defaults
-    if (isDefault && !existing.isDefault) {
-      await prisma.address.updateMany({
-        where: { userId: session.userId, isDefault: true },
-        data: { isDefault: false },
-      });
-    }
+    const updated = await prisma.$transaction(async (tx) => {
+      if (isDefault && !existing.isDefault) {
+        await tx.address.updateMany({
+          where: { userId: session.userId, isDefault: true },
+          data: { isDefault: false },
+        });
+      }
 
-    const updated = await prisma.address.update({
-      where: { id },
-      data: {
-        ...(fullName && { fullName: fullName.trim() }),
-        ...(phone && { phone: phone.trim() }),
-        ...(province && { province: province.trim() }),
-        ...(district && { district: district.trim() }),
-        ...(city && { city: city.trim() }),
-        ...(address && { address: address.trim() }),
-        ...(landmark !== undefined && { landmark: landmark?.trim() || null }),
-        ...(isDefault !== undefined && { isDefault }),
-      },
+      return tx.address.update({
+        where: { id },
+        data: {
+          ...(rest.fullName !== undefined && { fullName: rest.fullName }),
+          ...(rest.phone !== undefined && { phone: rest.phone }),
+          ...(rest.province !== undefined && { province: rest.province }),
+          ...(rest.district !== undefined && { district: rest.district }),
+          ...(rest.city !== undefined && { city: rest.city }),
+          ...(rest.address !== undefined && { address: rest.address }),
+          ...(rest.landmark !== undefined && {
+            landmark: rest.landmark && rest.landmark.length > 0 ? rest.landmark : null,
+          }),
+          ...(isDefault !== undefined && { isDefault }),
+        },
+      });
     });
 
     return NextResponse.json(updated);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Failed to update address' }, { status: 500 });
   }
 }
@@ -114,30 +148,30 @@ export async function DELETE(request: Request) {
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ error: 'Address ID is required' }, { status: 400 });
 
-    // Verify ownership
     const existing = await prisma.address.findFirst({
       where: { id, userId: session.userId },
     });
     if (!existing) return NextResponse.json({ error: 'Address not found' }, { status: 404 });
 
-    await prisma.address.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      await tx.address.delete({ where: { id } });
 
-    // If deleted address was default, make the most recent one default
-    if (existing.isDefault) {
-      const nextDefault = await prisma.address.findFirst({
-        where: { userId: session.userId },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (nextDefault) {
-        await prisma.address.update({
-          where: { id: nextDefault.id },
-          data: { isDefault: true },
+      if (existing.isDefault) {
+        const nextDefault = await tx.address.findFirst({
+          where: { userId: session.userId },
+          orderBy: { createdAt: 'desc' },
         });
+        if (nextDefault) {
+          await tx.address.update({
+            where: { id: nextDefault.id },
+            data: { isDefault: true },
+          });
+        }
       }
-    }
+    });
 
     return NextResponse.json({ success: true });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Failed to delete address' }, { status: 500 });
   }
 }

@@ -26,7 +26,6 @@ body {
   background: #F6EFE7;
 }
 
-/* Animations */
 .lux-fade {
   animation: fade-in-up 0.55s var(--lm-ease);
 }
@@ -50,6 +49,11 @@ body {
   to { transform: translateX(0); }
 }
 
+@keyframes slide-in-bottom {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -60,12 +64,24 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
+.animate-slide-in-right {
+  animation: slide-in-right 0.3s var(--lm-ease);
+}
+
+.animate-slide-in-bottom {
+  animation: slide-in-bottom 0.3s var(--lm-ease);
+}
+
 .animate-fade-in {
   animation: fade-in 0.8s ease-out;
 }
 
 .animate-fade-in-up {
   animation: fade-in-up 0.6s ease-out;
+}
+
+.animate-pulse-slow {
+  animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 @keyframes whatsapp-bounce-in {
@@ -77,7 +93,6 @@ body {
   animation: whatsapp-bounce-in 1s ease-in-out 3;
 }
 
-/* Scrollbar hide */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -86,7 +101,6 @@ body {
   scrollbar-width: none;
 }
 
-/* Premium card system */
 .card-premium {
   transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
               box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1);
@@ -97,7 +111,6 @@ body {
   box-shadow: 0 20px 50px rgba(92, 58, 33, 0.12);
 }
 
-/* Section divider accent */
 .section-divider {
   width: 48px;
   height: 2px;

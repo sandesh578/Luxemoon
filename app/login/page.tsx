@@ -10,6 +10,10 @@ import { emitSessionChanged, writeCachedSession } from '@/lib/session-client';
 export default function LoginPage() {
   const searchParams = useSearchParams();
   const resetToken = useMemo(() => searchParams.get('reset') || '', [searchParams]);
+  const redirectTarget = useMemo(() => {
+    const raw = searchParams.get('redirect') || '';
+    return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/account';
+  }, [searchParams]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -55,7 +59,7 @@ export default function LoginPage() {
       emitSessionChanged(nextSession);
       setSuccess('Login successful. Redirecting...');
       setTimeout(() => {
-        window.location.href = '/account';
+        window.location.href = redirectTarget;
       }, 700);
     } catch {
       setError('Network error. Please try again.');
@@ -103,7 +107,7 @@ export default function LoginPage() {
   };
 
   return (
-    <motion.main
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.35, ease: 'easeOut' }}
@@ -302,7 +306,7 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
-    </motion.main>
+    </motion.div>
   );
 }
 

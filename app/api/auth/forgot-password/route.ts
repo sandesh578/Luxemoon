@@ -2,12 +2,36 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { Resend } from 'resend';
 import { encryptWithExpiration } from '@/lib/auth-edge';
+import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const ip = getClientIp(request);
+    const limit = await checkAndRecordRateLimit({
+      scope: 'forgot_password',
+      key: ip,
+      limit: 5,
+      windowMs: 15 * 60_000,
+    });
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many reset requests. Please try again in 15 minutes.' },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+      );
+    }
+
+    const body = await request.json().catch(() => ({}));
     const email = String(body?.email || '').toLowerCase().trim();
 
     if (!email || !EMAIL_REGEX.test(email)) {
@@ -19,7 +43,6 @@ export async function POST(request: Request) {
       select: { id: true, email: true, name: true, isActive: true },
     });
 
-    // Always return success response to avoid account enumeration.
     if (!user || !user.isActive) {
       return NextResponse.json({ success: true });
     }
@@ -31,23 +54,29 @@ export async function POST(request: Request) {
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.luxemoonbeauty.com';
     const resetToken = await encryptWithExpiration(
-      { type: 'password_reset', userId: user.id, email: user.email },
+      {
+        type: 'password_reset',
+        userId: user.id,
+        email: user.email,
+        issuedAtMs: Date.now(),
+      },
       '15m'
     );
     const resetUrl = `${siteUrl}/login?reset=${encodeURIComponent(resetToken)}`;
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'no-reply@luxemoonbeauty.com';
 
     const resend = new Resend(resendKey);
     await resend.emails.send({
-      from: 'Luxe Moon <no-reply@luxemoonbeauty.com>',
+      from: `Luxe Moon <${fromEmail}>`,
       to: [user.email],
       subject: 'Reset your Luxe Moon password',
       html: `
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:20px;">
           <h2 style="margin:0 0 12px;color:#1c1917;">Password reset request</h2>
-          <p style="margin:0 0 12px;color:#44403c;">Hi ${user.name},</p>
+          <p style="margin:0 0 12px;color:#44403c;">Hi ${escapeHtml(user.name)},</p>
           <p style="margin:0 0 18px;color:#44403c;">We received a request to reset your password. Use the button below to continue.</p>
           <p style="margin:0 0 20px;">
-            <a href="${resetUrl}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#1c1917;color:#fff;text-decoration:none;font-weight:600;">Reset Password</a>
+            <a href="${escapeHtml(resetUrl)}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#1c1917;color:#fff;text-decoration:none;font-weight:600;">Reset Password</a>
           </p>
           <p style="margin:0;color:#78716c;font-size:13px;">If you did not request this, you can safely ignore this email.</p>
         </div>
@@ -55,8 +84,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('Forgot password error:', error);
+  } catch {
     return NextResponse.json({ success: true });
   }
 }

@@ -26,8 +26,8 @@ const config: Config = {
         }
       },
       fontFamily: {
-        serif: ['var(--font-serif)', 'serif'],
-        sans: ['var(--font-sans)', 'sans-serif'],
+        serif: ['var(--font-serif)', 'var(--font-devanagari)', 'serif'],
+        sans: ['var(--font-sans)', 'var(--font-devanagari)', 'sans-serif'],
       },
       keyframes: {
         marquee: {

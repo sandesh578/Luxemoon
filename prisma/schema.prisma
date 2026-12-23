@@ -19,12 +19,35 @@ enum OrderStatus {
   CONFIRMED
   SHIPPED
   DELIVERED
+  RETURN_REQUESTED
+  RETURNED
   CANCELLED
+  REFUNDED
+}
+
+enum OrderSource {
+  WEB
+  WHATSAPP
+  ADMIN_MANUAL
+}
+
+enum PaymentMethod {
+  COD
+  QR_FONEPAY
+  QR_ESEWA
+  BANK_TRANSFER
 }
 
 enum DiscountType {
   PERCENTAGE
   FIXED
+}
+
+enum PaymentVerificationStatus {
+  UNPAID
+  PROOF_SUBMITTED
+  MANUAL_VERIFIED
+  PROVIDER_CONFIRMED
 }
 
 // ─── MODELS ───────────────────────────────────────
@@ -47,6 +70,7 @@ model Category {
 
   @@index([isActive])
   @@index([isArchived])
+  @@index([isActive, isArchived, deletedAt])
 }
 
 model Product {
@@ -68,6 +92,7 @@ model Product {
 
   // Enterprise & Marketing fields
   sku             String?   @unique
+  expiryDate      DateTime?
   weight          String?
   dimensions      String?
   discountPercent Int       @default(0)
@@ -98,6 +123,7 @@ model Product {
   benefits             String[]
   comparisonImages     String[]
   faqs                 Json?    @default("[]")
+  variants             Json?    @default("[]")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -105,6 +131,9 @@ model Product {
   reviews         Review[]
   transformations Transformation[]
   orderItems      OrderItem[]
+  inventoryLogs   InventoryLog[]
+  wishlistedBy    WishlistItem[]
+  stockAlerts     StockAlert[]
 
   @@index([categoryId])
   @@index([isFeatured])
@@ -117,16 +146,20 @@ model Product {
   @@index([isActive, isArchived, isDraft, isFeatured, createdAt])
   @@index([isActive, isArchived, isDraft, totalOrdersCount, createdAt])
   @@index([categoryId, isActive, isArchived, isDraft, stock])
+  @@index([stock])
+  @@index([expiryDate])
+  @@index([updatedAt])
   @@index([name])
 }
 
 model User {
-  id        String   @id @default(cuid())
-  name      String
-  email     String   @unique
-  phone     String?
-  password  String   // bcrypt hash
-  adminNote String?  @db.Text
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  phone             String?
+  password          String    // bcrypt hash
+  passwordUpdatedAt DateTime?
+  adminNote         String?   @db.Text
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -134,10 +167,25 @@ model User {
 
   addresses Address[]
   orders    Order[]
+  wishlist  WishlistItem[]
 
   @@index([email])
   @@index([phone])
+  @@index([name])
   @@index([createdAt])
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([userId, createdAt])
 }
 
 model Address {
@@ -182,12 +230,27 @@ model Order {
   user            User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   // Payment & Admin
-  paymentReceived Boolean @default(false)
-  adminNotes      String? @db.Text
+  orderSource               OrderSource               @default(WEB)
+  paymentMethod             PaymentMethod             @default(COD)
+  paymentReference          String?
+  paymentProofUrl           String?
+  paymentReceived           Boolean                   @default(false)
+  paymentVerificationStatus PaymentVerificationStatus @default(UNPAID)
+  paymentVerifiedAt         DateTime?
+  paymentVerifiedBy         String?
+  adminNotes                String?                   @db.Text
 
   // Shipping & tracking
   trackingNumber String?
   courierName    String?
+
+  // Pricing Breakdown & Returns
+  subtotal     Decimal   @default(0) @db.Decimal(14,2)
+  deliveryFee  Decimal   @default(0) @db.Decimal(14,2)
+  taxAmount    Decimal   @default(0) @db.Decimal(14,2)
+  returnReason String?
+  refundAmount Decimal?  @db.Decimal(14,2)
+  refundedAt   DateTime?
 
   // Coupons
   couponId       String?
@@ -200,6 +263,7 @@ model Order {
 
   items         OrderItem[]
   notifications NotificationLog[]
+  inventoryLogs InventoryLog[]
 
   @@index([status])
   @@index([phone])
@@ -209,17 +273,59 @@ model Order {
   @@index([customerName])
   @@index([userId])
   @@index([ipAddress, createdAt])
+  @@index([orderSource, createdAt])
+  @@index([paymentMethod])
+  @@index([status, orderSource, createdAt])
+  @@index([paymentReceived, createdAt])
+  @@index([paymentVerificationStatus, createdAt])
+  @@index([isInsideValley, createdAt])
 }
 
 model OrderItem {
-  id        String @id @default(cuid())
-  quantity  Int
-  price     Decimal @db.Decimal(14,2)
-  orderId   String
-  productId String
+  id           String  @id @default(cuid())
+  quantity     Int
+  price        Decimal @db.Decimal(14,2)
+  variantLabel String?
+  orderId      String
+  productId    String
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+}
+
+model InventoryLog {
+  id            String   @id @default(cuid())
+  productId     String
+  orderId       String?
+  delta         Int
+  previousStock Int
+  newStock      Int
+  reason        String   // ORDER_PLACED, ORDER_CANCELLED, ORDER_RETURNED, ADMIN_ADJUSTMENT, RESTOCK
+  note          String?
+  actorEmail    String?
+  createdAt     DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([orderId])
+  @@index([reason, createdAt])
+  @@index([createdAt])
+}
+
+model StockAlert {
+  id         String    @id @default(cuid())
+  productId  String
+  email      String?
+  phone      String?
+  notifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, notifiedAt])
+  @@index([createdAt])
 }
 
 model Review {
@@ -248,6 +354,7 @@ model Review {
   @@index([isHidden])
   @@index([ipAddress, createdAt])
   @@index([productId, approved, isHidden, createdAt])
+  @@index([approved, isHidden, createdAt])
 }
 
 model Transformation {
@@ -303,6 +410,7 @@ model Coupon {
   @@index([code])
   @@index([isActive])
   @@index([expiresAt])
+  @@index([isActive, expiresAt, createdAt])
 }
 
 model NotificationLog {
@@ -350,10 +458,17 @@ model SiteConfig {
   contactAddress String @default("Durbarmarg, Kathmandu")
 
   // Social & Messaging
-  whatsappNumber String?
-  facebookUrl    String?
-  instagramUrl   String?
-  tiktokUrl      String?
+  whatsappNumber       String? @default("+977 9800000000")
+  whatsappOrderEnabled Boolean @default(true)
+  whatsappTemplates    Json?   @default("{}")
+  facebookUrl          String?
+  instagramUrl         String?
+  tiktokUrl            String?
+
+  // Nepal QR & Digital Payments
+  qrPaymentEnabled      Boolean @default(true)
+  qrPaymentImageUrl     String?
+  qrPaymentInstructions String? @db.Text
 
   // SEO
   metaTitle       String?
@@ -371,11 +486,13 @@ model SiteConfig {
   emailNotificationsEnabled Boolean @default(false)
   smsNotificationsEnabled   Boolean @default(false)
 
-  // Feature Toggles
-  languageToggleEnabled Boolean @default(false)
+  // Feature Toggles & Tax
+  languageToggleEnabled Boolean @default(true)
   showStockOnProduct    Boolean @default(true)
-  currencyCode          String  @default("USD")
+  currencyCode          String  @default("NPR")
   nprConversionRate     Float   @default(133.5)
+  taxRatePercent        Float   @default(0)
+  taxIncludedInPrice    Boolean @default(true)
 }
 
 model HomepageContent {
@@ -385,6 +502,7 @@ model HomepageContent {
   promotionalImages Json    @default("[]")
   noticeBarText     String?
   noticeBarEnabled  Boolean @default(false)
+  noticeBarStill    Boolean @default(false)
   
   // Heritage Section Config
   heritageSubtitle  String? @default("OUR HERITAGE")
@@ -437,4 +555,21 @@ model ContactMessage {
 
   @@index([createdAt])
   @@index([isResolved])
+  @@index([isResolved, subject, createdAt])
+}
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminEmail String
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([action, createdAt])
+  @@index([adminEmail, createdAt])
 }

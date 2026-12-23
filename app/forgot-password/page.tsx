@@ -38,7 +38,7 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <motion.main
+    <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: 'easeOut' }}
@@ -115,7 +115,7 @@ export default function ForgotPasswordPage() {
           </div>
         </div>
       </div>
-    </motion.main>
+    </motion.div>
   );
 }
 

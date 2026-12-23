@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { decrypt } from '@/lib/auth-edge';
+import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -9,10 +10,26 @@ type ResetPayload = {
   type?: unknown;
   userId?: unknown;
   email?: unknown;
+  issuedAtMs?: unknown;
+  iat?: unknown;
 };
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const limit = await checkAndRecordRateLimit({
+      scope: 'reset_password',
+      key: ip,
+      limit: 10,
+      windowMs: 15 * 60_000,
+    });
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many reset attempts. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+      );
+    }
+
     const body = await request.json().catch(() => ({}));
     const token = typeof body?.token === 'string' ? body.token.trim() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
@@ -35,17 +52,31 @@ export async function POST(request: Request) {
 
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, email: true, isActive: true },
+      select: { id: true, email: true, isActive: true, passwordUpdatedAt: true },
     });
 
     if (!user || !user.isActive || user.email.toLowerCase() !== payload.email.toLowerCase()) {
       return NextResponse.json({ error: 'Invalid or expired reset link.' }, { status: 400 });
     }
 
+    // Enforce single-use invalidation once password has been updated after token issue time
+    if (user.passwordUpdatedAt) {
+      const updatedMs = user.passwordUpdatedAt.getTime();
+      const issuedMs =
+        typeof payload.issuedAtMs === 'number'
+          ? payload.issuedAtMs
+          : typeof payload.iat === 'number'
+            ? payload.iat * 1000
+            : 0;
+      if (issuedMs <= updatedMs) {
+        return NextResponse.json({ error: 'This reset link has already been used.' }, { status: 400 });
+      }
+    }
+
     const nextHash = await bcrypt.hash(password, 12);
     await prisma.user.update({
       where: { id: user.id },
-      data: { password: nextHash },
+      data: { password: nextHash, passwordUpdatedAt: new Date() },
     });
 
     return NextResponse.json({ success: true });

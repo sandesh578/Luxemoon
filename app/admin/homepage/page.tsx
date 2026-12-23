@@ -4,9 +4,10 @@ import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { Loader2, Plus, X, MoveUp, MoveDown, Save, Megaphone, Monitor, Image as ImageIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { getHomepageContent, updateHomepageContent, getProductsForDropdown } from '../actions';
+import { getHomepageContent, updateHomepageContent } from '../actions';
 import { ImageUpload } from '@/components/admin/ImageUpload';
 import { VideoUpload } from '@/components/admin/VideoUpload';
+import { ProductSearchPicker } from '@/components/admin/ProductSearchPicker';
 
 const RichTextEditor = dynamic(
     () => import('@/components/RichTextEditor').then((mod) => mod.RichTextEditor),
@@ -45,7 +46,6 @@ export default function HomepageManager() {
     const [banners, setBanners] = useState<Banner[]>([]);
     const [promotionalImages, setPromotionalImages] = useState<string[]>([]);
     const [communityReviews, setCommunityReviews] = useState<CommunityReview[]>([]);
-    const [products, setProducts] = useState<{id: string, name: string, image: string}[]>([]);
     const [noticeBar, setNoticeBar] = useState({ text: '', enabled: false, still: false });
     const [heritage, setHeritage] = useState({ subtitle: '', title: '', body: '' });
 
@@ -55,8 +55,7 @@ export default function HomepageManager() {
 
     const fetchContent = async () => {
         try {
-            const [data, productsData] = await Promise.all([getHomepageContent(), getProductsForDropdown()]);
-            setProducts(productsData || []);
+            const data = await getHomepageContent();
             if (data) {
                 setHeroSlides((data.heroSlides as unknown as HeroSlide[]) || []);
                 setBanners((data.banners as unknown as Banner[]) || []);
@@ -379,20 +378,16 @@ export default function HomepageManager() {
                                 
                                 <div>
                                     <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Linked Product</label>
-                                    <select 
-                                        className="w-full p-2 border rounded-lg text-sm bg-stone-50"
+                                    <ProductSearchPicker
+                                        mode="single"
                                         value={review.productId || ''}
-                                        onChange={e => {
+                                        onSelect={(p) => {
                                             const next = [...communityReviews];
-                                            next[i].productId = e.target.value;
+                                            next[i].productId = p.id;
                                             setCommunityReviews(next);
                                         }}
-                                    >
-                                        <option value="">Select a product...</option>
-                                        {products.map(p => (
-                                            <option key={p.id} value={p.id}>{p.name}</option>
-                                        ))}
-                                    </select>
+                                        placeholder="Search product to link..."
+                                    />
                                 </div>
                             </div>
                         </div>

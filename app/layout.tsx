@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import type { Metadata } from "next";
-import { Playfair_Display, Lato } from "next/font/google";
+import { Playfair_Display, Lato, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { Navbar } from "@/components/Navbar";
@@ -13,16 +13,16 @@ import { DEFAULT_LOCALE } from "@/lib/i18n";
 import { normalizeCurrencyCode } from "@/lib/currency";
 
 const SAFE_SITE_CONFIG = {
-  storeName: "Luxe Moon",
-  metaTitle: "LuxeMoon | Official Korean Beauty & Haircare",
+  storeName: "Luxe Moon Nepal",
+  metaTitle: "Luxe Moon Nepal | Official Korean Beauty & Haircare",
   metaDescription:
-    "LuxeMoon Nano Botox 4-in-1 cosmetics system: Anti-Hair Fall Shampoo, Shining Silk Hair Mask, and Soft & Silky Hair Serum.",
+    "Luxe Moon Nano Botox 4-in-1 cosmetics system: Anti-Hair Fall Shampoo, Shining Silk Hair Mask, and Soft & Silky Hair Serum with nationwide Nepal delivery.",
   faviconUrl: null,
   logoUrl: null,
-  bannerText: "Rooted in Korea. Created for the World.",
-  languageToggleEnabled: false,
+  bannerText: "Rooted in Korea. Crafted for Nepal.",
+  languageToggleEnabled: true,
   showStockOnProduct: true,
-  currencyCode: "USD" as const,
+  currencyCode: "NPR" as const,
   nprConversionRate: 133.5,
   deliveryChargeInside: 0,
   deliveryChargeOutside: 150,
@@ -37,17 +37,24 @@ const SAFE_SITE_CONFIG = {
   allowStacking: false,
   contactPhone: "+977 9800000000",
   contactEmail: "hello@luxemoonbeauty.com",
-  contactAddress: "Durbarmarg, Kathmandu",
-  whatsappNumber: null,
+  contactAddress: "Durbarmarg, Kathmandu, Nepal",
+  whatsappNumber: "+977 9800000000",
+  whatsappOrderEnabled: true,
+  whatsappTemplates: {} as Record<string, string>,
   facebookUrl: null,
   instagramUrl: null,
   tiktokUrl: null,
-  footerContent: "<p>3-step haircare system built for stronger roots, deep nourishment, and smooth frizz-controlled shine.</p>",
+  qrPaymentEnabled: true,
+  qrPaymentImageUrl: null,
+  qrPaymentInstructions: "Scan with Fonepay, eSewa, or Khalti and enter your transaction code or share the screenshot on WhatsApp.",
+  footerContent: "<p>3-step Korean Nano Botox haircare system built for stronger roots, deep nourishment, and smooth frizz-controlled shine across Nepal.</p>",
   privacyPolicy: "<h2>Privacy Policy</h2><p>We respect your privacy. Your data is never sold.</p>",
   termsConditions: "<h2>Terms & Conditions</h2><p>By using this site, you agree to our terms.</p>",
-  aboutContent: "<h2>Our Story</h2><p>Luxe Moon is premium Korean haircare created for the world.</p>",
+  aboutContent: "<h2>Our Story</h2><p>Luxe Moon Nepal is premium Korean haircare crafted for Nepal.</p>",
   emailNotificationsEnabled: false,
   smsNotificationsEnabled: false,
+  taxRatePercent: 0,
+  taxIncludedInPrice: true,
   noticeBarEnabled: false,
   noticeBarText: null,
   noticeBarStill: false,
@@ -64,6 +71,13 @@ const lato = Lato({
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap",          // Critical: prevents invisible text (FOIT) during font load
+});
+
+const notoDevanagari = Noto_Sans_Devanagari({
+  weight: ["400", "500", "600", "700"],
+  subsets: ["devanagari"],
+  variable: "--font-devanagari",
+  display: "swap",
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -172,7 +186,7 @@ export default async function RootLayout({
     <html lang={DEFAULT_LOCALE} suppressHydrationWarning>
       <head>
       </head>
-      <body className={`${playfair.variable} ${lato.variable} font-sans bg-[#F6EFE7] text-[#5C3A21]`} suppressHydrationWarning>
+      <body className={`${playfair.variable} ${lato.variable} ${notoDevanagari.variable} font-sans bg-[#F6EFE7] text-[#5C3A21]`} suppressHydrationWarning>
         <Providers config={config} initialLocale={DEFAULT_LOCALE}>
           <Navbar />
           <main className="min-h-screen">

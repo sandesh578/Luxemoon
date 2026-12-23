@@ -13,6 +13,7 @@ type CheckoutItem = {
   name: string;
   images: string[];
   quantity: number;
+  variantLabel?: string | null;
   priceInside: number;
   priceOutside: number;
   originalPrice?: number | null;
@@ -26,6 +27,8 @@ type AppliedCoupon = {
   code: string;
   discountType: 'FIXED' | 'PERCENTAGE';
   discountValue: number;
+  appliesToAll?: boolean;
+  productIds?: string[];
   maxDiscountCap?: number | null;
 };
 
@@ -115,19 +118,48 @@ export default function CheckoutSummary({
   const couponDiscountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
 
+    let eligibleSubtotal = subtotal;
+    if (
+      appliedCoupon.appliesToAll === false &&
+      Array.isArray(appliedCoupon.productIds) &&
+      appliedCoupon.productIds.length > 0
+    ) {
+      eligibleSubtotal = items.reduce((acc, item) => {
+        if (!appliedCoupon.productIds!.includes(item.id)) return acc;
+        const basePrice = isInsideValley ? (Number(item.priceInside) || 0) : (Number(item.priceOutside) || 0);
+        const unitPrice = calculateDiscountedPrice(basePrice, item as any, config as any);
+        return acc + unitPrice * item.quantity;
+      }, 0);
+    }
+
     let amount = 0;
     if (appliedCoupon.discountType === 'FIXED') amount = appliedCoupon.discountValue;
-    if (appliedCoupon.discountType === 'PERCENTAGE') amount = Math.floor(subtotal * (appliedCoupon.discountValue / 100));
-    if (appliedCoupon.maxDiscountCap && amount > appliedCoupon.maxDiscountCap) amount = appliedCoupon.maxDiscountCap;
-    return amount;
-  }, [appliedCoupon, subtotal]);
+    if (appliedCoupon.discountType === 'PERCENTAGE') {
+      amount = Math.round(eligibleSubtotal * (appliedCoupon.discountValue / 100) * 100) / 100;
+    }
+    if (appliedCoupon.maxDiscountCap && amount > appliedCoupon.maxDiscountCap) {
+      amount = appliedCoupon.maxDiscountCap;
+    }
+    return Math.min(eligibleSubtotal, amount);
+  }, [appliedCoupon, subtotal, items, isInsideValley, config]);
 
+  const discountedSubtotal = Math.max(0, Math.round((subtotal - couponDiscountAmount) * 100) / 100);
   const deliveryCharge = useMemo(() => {
-    if ((subtotal - couponDiscountAmount) >= freeDeliveryThreshold) return 0;
+    if (discountedSubtotal >= freeDeliveryThreshold) return 0;
     return isInsideValley ? deliveryChargeInside : deliveryChargeOutside;
-  }, [couponDiscountAmount, deliveryChargeInside, deliveryChargeOutside, freeDeliveryThreshold, isInsideValley, subtotal]);
+  }, [discountedSubtotal, deliveryChargeInside, deliveryChargeOutside, freeDeliveryThreshold, isInsideValley]);
 
-  const finalTotal = subtotal - couponDiscountAmount + deliveryCharge + codFee;
+  const taxRate = Number(config.taxRatePercent) || 0;
+  const taxIncluded = config.taxIncludedInPrice !== false;
+  const taxAmount =
+    taxRate > 0
+      ? taxIncluded
+        ? Math.round((discountedSubtotal - discountedSubtotal / (1 + taxRate / 100)) * 100) / 100
+        : Math.round(discountedSubtotal * (taxRate / 100) * 100) / 100
+      : 0;
+
+  const finalTotal =
+    Math.round((discountedSubtotal + deliveryCharge + codFee + (taxIncluded ? 0 : taxAmount)) * 100) / 100;
   const formatPrice = (amount: number) => formatCurrency(amount, config.currencyCode);
 
   useEffect(() => {
@@ -175,20 +207,27 @@ export default function CheckoutSummary({
       <h2 className="text-lg font-bold text-stone-800">{copy.summary}</h2>
 
       <div className="space-y-3 max-h-64 overflow-y-auto">
-        {items.map((item) => (
-          <div key={item.id} className="flex gap-3 text-sm">
-            <div className="w-14 h-14 rounded-lg overflow-hidden bg-stone-100 flex-shrink-0">
-              <Image src={optimizeImage(item.images[0])} alt={item.name} width={56} height={56} className="w-full h-full object-cover" />
+        {items.map((item) => {
+          const basePrice = isInsideValley ? Number(item.priceInside) || 0 : Number(item.priceOutside) || 0;
+          const unitPrice = calculateDiscountedPrice(basePrice, item as any, config as any);
+          return (
+            <div key={`${item.id}:${item.variantLabel || ''}`} className="flex gap-3 text-sm">
+              <div className="w-14 h-14 rounded-lg overflow-hidden bg-stone-100 flex-shrink-0">
+                <Image src={optimizeImage(item.images[0])} alt={item.name} width={56} height={56} className="w-full h-full object-cover" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-stone-900 truncate">{item.name}</p>
+                <p className="text-xs text-stone-500">
+                  {copy.qty}: {item.quantity}
+                  {item.variantLabel ? ` • ${item.variantLabel}` : ''}
+                </p>
+              </div>
+              <span className="font-bold text-stone-800 whitespace-nowrap">
+                {formatPrice(unitPrice * item.quantity)}
+              </span>
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="font-bold text-stone-900 truncate">{item.name}</p>
-              <p className="text-xs text-stone-500">{copy.qty}: {item.quantity}</p>
-            </div>
-            <span className="font-bold text-stone-800 whitespace-nowrap">
-              {formatPrice(((isInsideValley ? (Number(item.priceInside) || 0) : (Number(item.priceOutside) || 0))) * item.quantity)}
-            </span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="border-t border-stone-200 pt-4 space-y-4">
@@ -245,6 +284,14 @@ export default function CheckoutSummary({
           <div className="flex justify-between">
             <span className="text-stone-500 flex items-center gap-1"><CreditCard className="w-3.5 h-3.5" /> {copy.codFee}</span>
             <span className="font-bold">{formatPrice(codFee)}</span>
+          </div>
+        )}
+        {taxAmount > 0 && (
+          <div className="flex justify-between">
+            <span className="text-stone-500">
+              Tax / VAT ({taxRate}%{taxIncluded ? ', incl.' : ''})
+            </span>
+            <span className="font-bold">{formatPrice(taxAmount)}</span>
           </div>
         )}
         {formDistrict && (

@@ -19,7 +19,10 @@ export async function middleware(request: NextRequest) {
     }
 
     try {
-      await decrypt(cookie);
+      const payload = await decrypt(cookie);
+      if (payload.role !== 'admin') {
+        throw new Error('Invalid admin role');
+      }
       return NextResponse.next();
     } catch {
       const loginUrl = new URL('/admin/login', request.url);

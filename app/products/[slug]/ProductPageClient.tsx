@@ -3,8 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ShieldCheck, Star, Minus, Plus, ShoppingBag, ChevronLeft, ChevronRight, Play, Truck, RotateCcw, MessageCircle, Copy, CheckCircle2, HelpCircle, Check, Leaf, Droplets, FlaskConical, AlertCircle } from 'lucide-react';
-import { useCart, useLocationContext, useConfig } from '@/components/Providers';
+import { ShieldCheck, Star, Minus, Plus, ShoppingBag, ChevronLeft, ChevronRight, Play, Truck, RotateCcw, MessageCircle, Copy, CheckCircle2, HelpCircle, Check, Leaf, Droplets, FlaskConical, AlertCircle, Heart } from 'lucide-react';
+import { useCart, useLocationContext, useConfig, useWishlist, type ProductVariantOption } from '@/components/Providers';
 import { OptimizedImage as Image } from '@/components/OptimizedImage';
 import { optimizeImage } from '@/lib/image';
 import { formatCurrency } from '@/lib/currency';
@@ -12,6 +12,10 @@ import { toast } from 'sonner';
 
 const QuickAddButton = dynamic(() => import('@/components/QuickAddButton').then(mod => mod.QuickAddButton), { ssr: false });
 const ProductReviewsSection = dynamic(() => import('@/components/products/ProductReviewsSection'));
+const WhatsAppQuickOrderModal = dynamic(
+    () => import('@/components/WhatsAppQuickOrderModal').then(mod => mod.WhatsAppQuickOrderModal),
+    { ssr: false }
+);
 
 interface Review {
     id: string;
@@ -49,6 +53,8 @@ interface RelatedProduct {
     slug: string;
     name: string;
     priceInside: number;
+    priceOutside?: number;
+    stock?: number;
     originalPrice?: number | null;
     images: string[];
 }
@@ -76,6 +82,7 @@ interface ProductData {
     discountPercent?: number;
     weight?: string | null;
     tags?: string[];
+    variants?: ProductVariantOption[];
     relatedProducts?: RelatedProduct[];
     reviews: Review[];
     transformations: Transformation[];
@@ -92,6 +99,8 @@ function getVideoEmbed(url: string): string | null {
 import { calculateDiscountedPrice } from '@/lib/settings';
 
 export default function ProductPageClient({ product }: { product: ProductData }) {
+    const variantList = Array.isArray(product.variants) ? product.variants.filter((v) => v?.name) : [];
+    const [selectedVariant, setSelectedVariant] = useState<string>(variantList[0]?.name || '');
     const [selectedImage, setSelectedImage] = useState(0);
     const [quantity, setQuantity] = useState(1);
     const [showVideo, setShowVideo] = useState(false);
@@ -101,6 +110,10 @@ export default function ProductPageClient({ product }: { product: ProductData })
     const [comparePosition, setComparePosition] = useState(52);
     const [showDesktopStickyBuy, setShowDesktopStickyBuy] = useState(false);
     const [recentlyViewed, setRecentlyViewed] = useState<RelatedProduct[]>([]);
+    const [waModalOpen, setWaModalOpen] = useState(false);
+    const [notifyContact, setNotifyContact] = useState('');
+    const [notifySaving, setNotifySaving] = useState(false);
+    const [notifyDone, setNotifyDone] = useState(false);
 
     const [touchStart, setTouchStart] = useState<number | null>(null);
     const [touchEnd, setTouchEnd] = useState<number | null>(null);
@@ -144,10 +157,15 @@ export default function ProductPageClient({ product }: { product: ProductData })
     };
     const { addToCart } = useCart();
     const { isInsideValley } = useLocationContext();
+    const { isWishlisted, toggleWishlist } = useWishlist();
     const config = useConfig();
     const formatPrice = (amount: number) => formatCurrency(amount, config.currencyCode);
+    const wishlisted = isWishlisted(product.id);
 
-    const basePrice = isInsideValley ? product.priceInside : product.priceOutside;
+    const activeVariant = variantList.find((v) => v.name === selectedVariant) || null;
+    const effectiveInside = activeVariant?.priceInside && activeVariant.priceInside > 0 ? activeVariant.priceInside : product.priceInside;
+    const effectiveOutside = activeVariant?.priceOutside && activeVariant.priceOutside > 0 ? activeVariant.priceOutside : product.priceOutside;
+    const basePrice = isInsideValley ? effectiveInside : effectiveOutside;
     const price = calculateDiscountedPrice(basePrice, product as any, config as any);
     const { reviews } = product;
     const derivedDiscount = product.discountPercent && product.discountPercent > 0
@@ -183,7 +201,12 @@ export default function ProductPageClient({ product }: { product: ProductData })
     const handleAddToCart = () => {
         try {
             setCartError(null);
-            addToCart(product as any, quantity);
+            addToCart({
+                ...(product as any),
+                priceInside: effectiveInside,
+                priceOutside: effectiveOutside,
+                variantLabel: activeVariant?.name || null,
+            }, quantity);
             toast.success('Added to cart!');
         } catch {
             const msg = "We couldn't add this item. Please refresh and try again.";
@@ -257,6 +280,7 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                 src={optimizeImage((product.images && product.images[selectedImage]) || (product.images && product.images[0]) || '')}
                                 alt={product.name}
                                 fill
+                                quality={85}
                                 sizes="(max-width: 1024px) 100vw, 50vw"
                                 priority
                                 className="object-cover transition-transform duration-500 md:group-hover:scale-110"
@@ -264,10 +288,10 @@ export default function ProductPageClient({ product }: { product: ProductData })
                         )}
                         {mediaCount > 1 && (
                             <>
-                                <button onClick={(e) => { e.preventDefault(); handlePrev(); }} className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/80 hover:bg-white rounded-full hidden md:flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button type="button" aria-label="Previous media" onClick={(e) => { e.preventDefault(); handlePrev(); }} className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/80 hover:bg-white rounded-full hidden md:flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
                                     <ChevronLeft className="w-5 h-5 text-stone-800" />
                                 </button>
-                                <button onClick={(e) => { e.preventDefault(); handleNext(); }} className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/80 hover:bg-white rounded-full hidden md:flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button type="button" aria-label="Next media" onClick={(e) => { e.preventDefault(); handleNext(); }} className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/80 hover:bg-white rounded-full hidden md:flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
                                     <ChevronRight className="w-5 h-5 text-stone-800" />
                                 </button>
                             </>
@@ -306,14 +330,25 @@ export default function ProductPageClient({ product }: { product: ProductData })
                     <div>
                         <div className="flex justify-between items-start">
                             <span className="text-xs font-bold text-amber-700 tracking-wider uppercase">{product.category}</span>
-                            <div className="flex gap-2">
-                                <button onClick={() => handleShare('wa')} className="p-2 text-stone-400 hover:text-[#25D366] transition-colors" title="Share on WhatsApp">
+                            <div className="flex gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void toggleWishlist(product.id);
+                                        toast.success(wishlisted ? 'Removed from wishlist' : 'Saved to wishlist');
+                                    }}
+                                    aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+                                    className={`p-2 rounded-full transition-colors ${wishlisted ? 'text-rose-600 bg-rose-50' : 'text-stone-400 hover:text-rose-600'}`}
+                                >
+                                    <Heart className={`w-5 h-5 ${wishlisted ? 'fill-current' : ''}`} />
+                                </button>
+                                <button type="button" aria-label="Share on WhatsApp" onClick={() => handleShare('wa')} className="p-2 text-stone-400 hover:text-[#25D366] transition-colors" title="Share on WhatsApp">
                                     <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5"><path d="M12.031 0C5.385 0 0 5.388 0 12.031c0 2.125.553 4.195 1.604 6.01L.226 23.468l5.584-1.464a12.023 12.023 0 006.221 1.733h.005c6.643 0 12.034-5.388 12.034-12.035A12.023 12.023 0 0020.547 3.52 11.967 11.967 0 0012.031 0zm0 2.016c2.673 0 5.184 1.042 7.073 2.932a9.982 9.982 0 012.933 7.087c-.003 5.512-4.485 9.996-9.998 9.996-1.89 0-3.74-.492-5.364-1.42l-.384-.22-3.987 1.046 1.064-3.886-.24-.383C1.65 15.308 1.11 13.682 1.11 12.031c0-5.514 4.49-10.015 10.005-10.015h-.084zm-5.42 5.044c-.2.002-.556.074-.845.39-.292.316-1.112 1.085-1.112 2.645 0 1.56 1.14 3.067 1.298 3.277.158.212 2.235 3.411 5.412 4.784.755.326 1.345.522 1.805.668.76.242 1.45.207 1.995.126.608-.09 1.874-.766 2.138-1.507.264-.74.264-1.375.185-1.507-.08-.13-.292-.21-.608-.368-.316-.158-1.874-.925-2.164-1.03-.29-.106-.5-.158-.71.157-.21.316-.816 1.03-.998 1.24-.184.21-.368.237-.684.08-.316-.158-1.336-.492-2.545-1.572-.94-.84-1.576-1.878-1.76-2.193-.184-.316-.02-.488.138-.646.142-.142.316-.368.474-.553.158-.184.21-.316.316-.526.105-.21.052-.395-.026-.553-.08-.158-.71-1.71-.974-2.342-.258-.616-.52-.533-.71-.543-.183-.01-.394-.012-.605-.012z" /></svg>
                                 </button>
-                                <button onClick={() => handleShare('fb')} className="p-2 text-stone-400 hover:text-[#1877F2] transition-colors" title="Share on Facebook">
+                                <button type="button" aria-label="Share on Facebook" onClick={() => handleShare('fb')} className="p-2 text-stone-400 hover:text-[#1877F2] transition-colors" title="Share on Facebook">
                                     <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.469h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" /></svg>
                                 </button>
-                                <button onClick={() => handleShare('copy')} className="p-2 text-stone-400 hover:text-stone-900 transition-colors" title={copied ? "Copied!" : "Copy Link"}>
+                                <button type="button" aria-label="Copy product link" onClick={() => handleShare('copy')} className="p-2 text-stone-400 hover:text-stone-900 transition-colors" title={copied ? "Copied!" : "Copy Link"}>
                                     {copied ? <Check className="w-5 h-5 text-green-600" /> : <Copy className="w-5 h-5" />}
                                 </button>
                             </div>
@@ -357,6 +392,33 @@ export default function ProductPageClient({ product }: { product: ProductData })
                             </span>
                         )}
                     </div>
+
+                    {variantList.length > 0 && (
+                        <div className="space-y-2">
+                            <span className="block text-xs font-bold uppercase tracking-widest text-stone-500">
+                                Select Option / Size
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                                {variantList.map((v) => {
+                                    const active = selectedVariant === v.name;
+                                    return (
+                                        <button
+                                            key={v.name}
+                                            type="button"
+                                            onClick={() => setSelectedVariant(v.name)}
+                                            className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+                                                active
+                                                    ? 'bg-stone-900 text-white border-stone-900 shadow-sm'
+                                                    : 'bg-white text-stone-700 border-stone-200 hover:border-amber-500'
+                                            }`}
+                                        >
+                                            {v.name}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
 
                     <div className="prose-sm sm:prose-base max-w-none text-stone-600 prose-headings:font-serif prose-headings:text-stone-900 prose-a:text-amber-600">
                         {product.sanitizedMarketingDescription ? (
@@ -489,6 +551,15 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                     <ShoppingBag className="w-5 h-5" /> ADD TO CART
                                 </button>
                             </div>
+                            {config.whatsappOrderEnabled !== false && (
+                                <button
+                                    type="button"
+                                    onClick={() => setWaModalOpen(true)}
+                                    className="w-full py-3.5 px-6 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all hover:-translate-y-0.5"
+                                >
+                                    <MessageCircle className="w-5 h-5" /> ORDER INSTANTLY ON WHATSAPP
+                                </button>
+                            )}
                             {/* Trust Microcopy */}
                             <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-stone-500 font-medium">
                                 <span className="flex items-center gap-1"><ShieldCheck className="w-3 h-3 text-green-600" /> Authentic Korean Formula</span>
@@ -497,8 +568,59 @@ export default function ProductPageClient({ product }: { product: ProductData })
                             </div>
                         </div>
                     ) : (
-                        <div className="py-4 text-center bg-stone-100 rounded-xl text-stone-500 font-bold border-2 border-dashed border-stone-200">
-                            Currently Out of Stock
+                        <div className="p-5 bg-stone-50 rounded-2xl border border-stone-200 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-bold text-stone-800">Currently Out of Stock</span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold uppercase">
+                                    Restocking Soon
+                                </span>
+                            </div>
+                            {notifyDone ? (
+                                <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                                    Saved! We will notify you as soon as this item is restocked.
+                                </p>
+                            ) : (
+                                <form
+                                    onSubmit={async (e) => {
+                                        e.preventDefault();
+                                        if (!notifyContact.trim()) return;
+                                        setNotifySaving(true);
+                                        try {
+                                            const res = await fetch('/api/stock-alerts', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ productId: product.id, contact: notifyContact.trim() }),
+                                            });
+                                            const json = await res.json().catch(() => ({}));
+                                            if (res.ok) {
+                                                setNotifyDone(true);
+                                                toast.success('Back-in-stock reminder saved!');
+                                            } else {
+                                                toast.error(json.error || 'Could not save alert');
+                                            }
+                                        } finally {
+                                            setNotifySaving(false);
+                                        }
+                                    }}
+                                    className="flex flex-col sm:flex-row gap-2"
+                                >
+                                    <input
+                                        type="text"
+                                        required
+                                        value={notifyContact}
+                                        onChange={(e) => setNotifyContact(e.target.value)}
+                                        placeholder="Email or Nepal mobile (98XXXXXXXX)"
+                                        className="flex-1 px-3 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={notifySaving}
+                                        className="px-4 py-2.5 bg-stone-900 text-white text-xs font-bold rounded-xl hover:bg-stone-800 disabled:opacity-50 whitespace-nowrap"
+                                    >
+                                        {notifySaving ? 'Saving...' : 'Notify Me'}
+                                    </button>
+                                </form>
+                            )}
                         </div>
                     )}
 
@@ -521,12 +643,45 @@ export default function ProductPageClient({ product }: { product: ProductData })
             {product.relatedProducts && product.relatedProducts.length > 0 && (
                 <section className="mt-16 content-auto">
                     <div className="bg-white rounded-[28px] border border-stone-100 shadow-sm p-6 md:p-8">
-                        <div className="flex items-end justify-between mb-6">
+                        <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
                             <div>
                                 <h3 className="font-serif text-2xl text-stone-900">Frequently Bought Together</h3>
                                 <p className="text-sm text-stone-500">Complete your ritual with curated pairings.</p>
                             </div>
-                            <Link href="/shop" className="text-sm font-bold text-amber-700 hover:underline">Explore More</Link>
+                            <div className="flex items-center gap-3">
+                                {product.stock > 0 && product.relatedProducts[0] && (product.relatedProducts[0].stock ?? 10) > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const companion = product.relatedProducts![0];
+                                            addToCart({
+                                                ...(product as any),
+                                                priceInside: effectiveInside,
+                                                priceOutside: effectiveOutside,
+                                                variantLabel: activeVariant?.name || null,
+                                            }, 1);
+                                            addToCart({
+                                                id: companion.id,
+                                                slug: companion.slug,
+                                                name: companion.name,
+                                                description: '',
+                                                priceInside: companion.priceInside,
+                                                priceOutside: companion.priceOutside ?? companion.priceInside,
+                                                originalPrice: companion.originalPrice ?? null,
+                                                images: companion.images,
+                                                features: [],
+                                                category: product.category,
+                                                stock: companion.stock ?? 10,
+                                            }, 1);
+                                            toast.success('Both routine items added to bag!');
+                                        }}
+                                        className="px-4 py-2 rounded-full bg-stone-900 text-white text-xs font-bold hover:bg-stone-800 transition"
+                                    >
+                                        + Add Both to Bag
+                                    </button>
+                                )}
+                                <Link href="/shop" className="text-sm font-bold text-amber-700 hover:underline">Explore More</Link>
+                            </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                             {product.relatedProducts.map((rp) => (
@@ -539,7 +694,7 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                         <p className="text-sm text-stone-600 mt-1">{formatPrice(rp.priceInside)}</p>
                                     </Link>
                                     <div className="mt-3">
-                                        <QuickAddButton product={{ ...rp, category: product.category, priceOutside: rp.priceInside, description: '', features: [], stock: 99 }} />
+                                        <QuickAddButton product={{ ...rp, category: product.category, priceOutside: rp.priceOutside ?? rp.priceInside, description: '', features: [], stock: rp.stock ?? 10 }} />
                                     </div>
                                 </div>
                             ))}
@@ -693,21 +848,56 @@ export default function ProductPageClient({ product }: { product: ProductData })
                         >
                             <ShoppingBag className="w-4 h-4" /> Add to Cart
                         </button>
+                        {config.whatsappOrderEnabled !== false && (
+                            <button
+                                type="button"
+                                onClick={() => setWaModalOpen(true)}
+                                className="px-5 py-3 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold rounded-xl flex items-center gap-2 whitespace-nowrap transition-colors"
+                            >
+                                <MessageCircle className="w-4 h-4" /> WhatsApp Order
+                            </button>
+                        )}
                     </div>
                 </div>
             )}
 
             {/* Sticky Mobile CTA */}
             {product.stock > 0 && (
-                <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-stone-200 p-4 lg:hidden z-40 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] backdrop-blur-lg bg-white/80">
-                    <button
-                        onClick={handleAddToCart}
-                        className="w-full py-4 bg-gradient-to-r from-[#5C3A21] to-[#C7782A] text-white font-bold rounded-2xl flex items-center justify-center gap-3 shadow-xl active:scale-95 transition-transform"
-                    >
-                        <ShoppingBag className="w-5 h-5" /> ADD TO CART - {formatPrice(price)}
-                    </button>
+                <div className="fixed bottom-0 left-0 right-0 bg-white/95 border-t border-stone-200 p-3 lg:hidden z-40 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] backdrop-blur-lg">
+                    <div className="flex gap-2">
+                        <button
+                            onClick={handleAddToCart}
+                            className="flex-1 py-3.5 px-3 bg-gradient-to-r from-[#5C3A21] to-[#C7782A] text-white font-bold text-sm rounded-2xl flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform"
+                        >
+                            <ShoppingBag className="w-4 h-4" /> ADD • {formatPrice(price)}
+                        </button>
+                        {config.whatsappOrderEnabled !== false && (
+                            <button
+                                type="button"
+                                onClick={() => setWaModalOpen(true)}
+                                className="px-4 py-3.5 bg-[#25D366] text-white font-bold text-sm rounded-2xl flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-transform whitespace-nowrap"
+                            >
+                                <MessageCircle className="w-4 h-4" /> WhatsApp
+                            </button>
+                        )}
+                    </div>
                 </div>
             )}
+
+            <WhatsAppQuickOrderModal
+                isOpen={waModalOpen}
+                onClose={() => setWaModalOpen(false)}
+                items={[
+                    {
+                        id: product.id,
+                        name: activeVariant ? `${product.name} (${activeVariant.name})` : product.name,
+                        priceInside: effectiveInside,
+                        priceOutside: effectiveOutside,
+                        quantity,
+                        image: product.images?.[0],
+                    },
+                ]}
+            />
         </div>
     );
 }

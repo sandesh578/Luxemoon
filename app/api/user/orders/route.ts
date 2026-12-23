@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getUserSession } from '@/lib/auth';
+import { decimalToNumber } from '@/lib/decimal';
 
 export async function GET(request: Request) {
   try {
@@ -19,7 +20,19 @@ export async function GET(request: Request) {
           items: {
             include: {
               product: {
-                select: { name: true, images: true, slug: true },
+                select: {
+                  id: true,
+                  name: true,
+                  images: true,
+                  slug: true,
+                  stock: true,
+                  priceInside: true,
+                  priceOutside: true,
+                  isActive: true,
+                  isArchived: true,
+                  isDeleted: true,
+                  isDraft: true,
+                },
               },
             },
           },
@@ -32,20 +45,29 @@ export async function GET(request: Request) {
     ]);
 
     return NextResponse.json({
-      orders: orders.map(o => ({
+      orders: orders.map((o) => ({
         ...o,
-        total: Number(o.total),
-        couponDiscount: o.couponDiscount ? Number(o.couponDiscount) : null,
-        items: o.items.map(item => ({
+        subtotal: decimalToNumber(o.subtotal),
+        deliveryFee: decimalToNumber(o.deliveryFee),
+        taxAmount: decimalToNumber(o.taxAmount),
+        total: decimalToNumber(o.total),
+        refundAmount: o.refundAmount ? decimalToNumber(o.refundAmount) : null,
+        couponDiscount: o.couponDiscount ? decimalToNumber(o.couponDiscount) : null,
+        items: o.items.map((item) => ({
           ...item,
-          price: Number(item.price),
+          price: decimalToNumber(item.price),
+          product: {
+            ...item.product,
+            priceInside: decimalToNumber(item.product.priceInside),
+            priceOutside: decimalToNumber(item.product.priceOutside),
+          },
         })),
       })),
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
       currentPage: page,
       total,
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Failed to fetch orders' }, { status: 500 });
   }
 }
