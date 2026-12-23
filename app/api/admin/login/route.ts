@@ -23,7 +23,7 @@ if (!rawAdminEmail || !rawAdminPass) {
   throw new Error('Missing required environment variables: ADMIN_EMAIL, ADMIN_PASSWORD');
 }
 
-const adminEmail: string = rawAdminEmail;
+const adminEmail: string = rawAdminEmail.trim();
 const adminPass: string = rawAdminPass;
 
 async function safeCountRecentFailedAttempts(ip: string) {

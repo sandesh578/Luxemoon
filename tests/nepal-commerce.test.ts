@@ -128,4 +128,26 @@ try {
   });
 }
 
+// 6. Production env escaping preserves `#` and `$` characters
+const { buildProductionEnvLines } = require('../scripts/write-prod-env.js');
+const { loadEnvConfig } = require('@next/env');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const tmpEnvDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-env-'));
+try {
+  const lines = buildProductionEnvLines({
+    ADMIN_EMAIL: 'admin@luxemoonnepal.com',
+    ADMIN_PASSWORD: 'Test@#2026$Secret',
+    JWT_SECRET: 'abc#123$xyz_98765432109876543210',
+  });
+  fs.writeFileSync(path.join(tmpEnvDir, '.env.production'), lines.join('\n') + '\n', 'utf8');
+  const loaded = loadEnvConfig(tmpEnvDir, false);
+  assert.equal(loaded.parsedEnv.ADMIN_PASSWORD, 'Test@#2026$Secret');
+  assert.equal(loaded.parsedEnv.JWT_SECRET, 'abc#123$xyz_98765432109876543210');
+} finally {
+  fs.rmSync(tmpEnvDir, { recursive: true, force: true });
+}
+
 console.log('Nepal commerce & WhatsApp unit tests passed.');
