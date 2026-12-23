@@ -58,7 +58,7 @@ export default async function OrderConfirmation({ params }: { params: Promise<{ 
           unitPrice: decimalToNumber(item.price),
         })),
       })
-    : `Namaste Luxe Moon Nepal! I just placed Order #${shortOrderNo}. Please confirm my order.`;
+    : `Namaste ${config.storeName || 'Luxe Moon Nepal'}! I just placed Order #${shortOrderNo}. Please confirm my order.`;
 
   const whatsappUrl = buildWhatsAppUrl(config.whatsappNumber, waMessage);
 
@@ -71,7 +71,7 @@ export default async function OrderConfirmation({ params }: { params: Promise<{ 
         Order Confirmed
       </h1>
       <p className="text-stone-600 mb-8 max-w-md text-sm md:text-base leading-relaxed">
-        Thank you for choosing Luxe Moon Nepal. Your order has been recorded and our Kathmandu team will verify &amp; dispatch shortly.
+        Thank you for choosing {config.storeName || 'Luxe Moon Nepal'}. Your order has been recorded and our Kathmandu team will verify &amp; dispatch shortly.
       </p>
 
       <div className="bg-white w-full rounded-3xl p-6 md:p-8 space-y-5 mb-8 border border-stone-200 shadow-sm text-left">

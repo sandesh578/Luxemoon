@@ -39,13 +39,18 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
 
+    const livePhone = globalConfig.contactPhone || config.contactPhone;
+    const liveEmail = globalConfig.contactEmail || config.contactEmail;
+    const liveAddress = globalConfig.contactAddress || config.contactAddress;
+    const liveWhatsApp = globalConfig.whatsappNumber || config.whatsappNumber;
+
     const templates = resolveWhatsAppTemplates(globalConfig.whatsappTemplates);
     const contactGreeting = renderWhatsAppTemplate(templates.conciergeGreeting, {
         storeName: globalConfig.storeName || 'Luxe Moon Nepal',
         context: '',
     });
     const cleanWhatsAppUrl = buildWhatsAppUrl(
-        config.whatsappNumber || globalConfig.whatsappNumber || '+977 9800000000',
+        liveWhatsApp || '+977 9800000000',
         contactGreeting
     );
 
@@ -260,13 +265,13 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                     <div className="flex-1 lg:w-96 order-1 lg:order-2 space-y-6 animate-in fade-in slide-in-from-right-8 duration-1000 delay-300">
                         <h3 className="font-serif text-2xl font-bold text-[#5C3A21] mb-6 pt-2">{t('contact.directContact')}</h3>
 
-                        <a href={`tel:${config.contactPhone.replace(/[\s-]/g, '')}`} className="group flex items-center gap-5 p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-[#C7782A]/30 transition-all duration-300 transform hover:-translate-y-1">
+                        <a href={`tel:${livePhone.replace(/[\s-]/g, '')}`} className="group flex items-center gap-5 p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-[#C7782A]/30 transition-all duration-300 transform hover:-translate-y-1">
                             <div className="w-14 h-14 bg-[#F6EFE7] rounded-full flex items-center justify-center group-hover:bg-[#C7782A] group-hover:text-white transition-colors">
                                 <Phone className="w-6 h-6 text-[#5C3A21] group-hover:text-white transition-colors" />
                             </div>
                             <div>
                                 <h4 className="font-bold text-[#5C3A21] text-lg">{t('contact.callUs')}</h4>
-                                <p className="text-sm text-stone-500 font-medium">{config.contactPhone}</p>
+                                <p className="text-sm text-stone-500 font-medium">{livePhone}</p>
                             </div>
                         </a>
 
@@ -276,33 +281,33 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                             </div>
                             <div>
                                 <h4 className="font-bold text-[#5C3A21] text-lg">{t('contact.whatsapp')}</h4>
-                                <p className="text-sm text-stone-500 font-medium">{config.whatsappNumber || t('contact.messageDirectly')}</p>
+                                <p className="text-sm text-stone-500 font-medium">{liveWhatsApp || t('contact.messageDirectly')}</p>
                             </div>
                         </a>
 
-                        <a href={`mailto:${config.contactEmail}`} className="group flex items-center gap-5 p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-[#C7782A]/30 transition-all duration-300 transform hover:-translate-y-1">
+                        <a href={`mailto:${liveEmail}`} className="group flex items-center gap-5 p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-[#C7782A]/30 transition-all duration-300 transform hover:-translate-y-1">
                             <div className="w-14 h-14 bg-[#F6EFE7] rounded-full flex items-center justify-center group-hover:bg-[#C7782A] group-hover:text-white transition-colors">
                                 <Mail className="w-6 h-6 text-[#5C3A21] group-hover:text-white transition-colors" />
                             </div>
                             <div>
                                 <h4 className="font-bold text-[#5C3A21] text-lg">{t('contact.emailDirectly')}</h4>
-                                <p className="text-sm text-stone-500 font-medium">{config.contactEmail}</p>
+                                <p className="text-sm text-stone-500 font-medium">{liveEmail}</p>
                             </div>
                         </a>
 
                         <div className="flex flex-col p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] transition-all duration-300 group">
-                            <a href={`https://maps.google.com/?q=${encodeURIComponent(config.contactAddress)}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-5 mb-5 cursor-pointer">
+                            <a href={`https://maps.google.com/?q=${encodeURIComponent(liveAddress)}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-5 mb-5 cursor-pointer">
                                 <div className="w-14 h-14 bg-[#F6EFE7] rounded-full flex items-center justify-center group-hover:bg-[#C7782A] group-hover:text-white transition-colors flex-shrink-0">
                                     <MapPin className="w-6 h-6 text-[#5C3A21] group-hover:text-white transition-colors" />
                                 </div>
                                 <div>
                                     <h4 className="font-bold text-[#5C3A21] text-lg hover:underline decoration-[#C7782A]">{t('contact.visitOffice')}</h4>
-                                    <p className="text-sm text-stone-500 font-medium">{config.contactAddress}</p>
+                                    <p className="text-sm text-stone-500 font-medium">{liveAddress}</p>
                                 </div>
                             </a>
-                            {config.contactAddress && (
+                            {liveAddress && (
                                 <a
-                                    href={`https://maps.google.com/?q=${encodeURIComponent(config.contactAddress)}`}
+                                    href={`https://maps.google.com/?q=${encodeURIComponent(liveAddress)}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="w-full py-2.5 px-4 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-stone-700 hover:border-amber-500 text-center transition"

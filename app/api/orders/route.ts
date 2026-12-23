@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -582,6 +583,15 @@ export async function POST(req: Request) {
     sendOrderNotificationEmail(serializedOrder).catch((err: unknown) =>
       logger.error('Async email error', err)
     );
+
+    try {
+      revalidateTag('products');
+      revalidatePath('/');
+      revalidatePath('/shop');
+      revalidatePath('/products/[slug]', 'page');
+    } catch {
+      // Ignore outside request store context
+    }
 
     return NextResponse.json(serializedOrder);
   } catch (error) {

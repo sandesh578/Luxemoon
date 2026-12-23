@@ -3,7 +3,7 @@ import { getSiteConfig } from '@/lib/settings-server';
 import ContactClient from './ContactClient';
 
 // Revalidate every hour — contact info rarely changes
-export const revalidate = 3600;
+export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   // Use static English metadata — locale-specific variants are client-side

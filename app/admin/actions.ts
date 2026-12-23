@@ -243,6 +243,18 @@ export async function updateOrderStatus(
     }
 
     revalidatePath('/admin');
+    revalidatePath('/admin/orders');
+    if (
+      ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(newStatus) ||
+      ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(result.fromStatus)
+    ) {
+      revalidateTag('products');
+      revalidatePath('/admin/inventory');
+      revalidatePath('/admin/products');
+      revalidatePath('/');
+      revalidatePath('/shop');
+      revalidatePath('/products/[slug]', 'page');
+    }
     return { success: true, updatedAt: result.updated.updatedAt.toISOString() };
   } catch (error) {
     if (error instanceof Error && error.message === 'INSUFFICIENT_STOCK_REACTIVATE') {
@@ -326,6 +338,15 @@ export async function bulkUpdateOrderStatus(
     }
 
     revalidatePath('/admin');
+    revalidatePath('/admin/orders');
+    if (['CANCELLED', 'RETURNED', 'REFUNDED'].includes(newStatus)) {
+      revalidateTag('products');
+      revalidatePath('/admin/inventory');
+      revalidatePath('/admin/products');
+      revalidatePath('/');
+      revalidatePath('/shop');
+      revalidatePath('/products/[slug]', 'page');
+    }
     return { success: true, updatedCount };
   } catch (error) {
     logger.error('Bulk order status update failed', error);
@@ -581,7 +602,6 @@ export async function updateSiteConfig(
   revalidatePath('/contact');
   revalidatePath('/admin');
   revalidatePath('/admin/settings');
-  revalidatePath('/', 'layout');
   return { success: true };
 }
 
@@ -615,7 +635,9 @@ export async function createCategory(
     });
     revalidateTag('categories');
     revalidatePath('/admin/categories');
+    revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/category/[slug]', 'page');
     return { success: true };
   } catch {
     return { success: false, error: 'Failed to create category' };
@@ -660,7 +682,9 @@ export async function updateCategory(
     });
     revalidateTag('categories');
     revalidatePath('/admin/categories');
+    revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/category/[slug]', 'page');
     return { success: true };
   } catch {
     return { success: false, error: 'Failed to update category' };
@@ -691,7 +715,9 @@ export async function deleteCategory(
     });
     revalidateTag('categories');
     revalidatePath('/admin/categories');
+    revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/category/[slug]', 'page');
     return { success: true };
   } catch {
     return { success: false, error: 'Failed to delete category' };
@@ -1040,6 +1066,9 @@ export async function adjustProductStock(
     revalidateTag('products');
     revalidatePath('/admin/inventory');
     revalidatePath('/admin/products');
+    revalidatePath('/');
+    revalidatePath('/shop');
+    revalidatePath('/products/[slug]', 'page');
     return { success: true, newStock: updated };
   } catch {
     return { success: false, error: 'Failed to adjust stock' };
@@ -1078,7 +1107,10 @@ export async function bulkUpdateProducts(
 
     revalidateTag('products');
     revalidatePath('/admin/products');
+    revalidatePath('/admin/inventory');
+    revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/products/[slug]', 'page');
     return { success: true, updatedCount: res.count };
   } catch {
     return { success: false, error: 'Bulk product update failed' };
@@ -1113,8 +1145,10 @@ export async function deleteProduct(id: string): Promise<{ success: boolean; err
 
     revalidateTag('products');
     revalidatePath('/admin/products');
+    revalidatePath('/admin/inventory');
     revalidatePath('/shop');
     revalidatePath('/');
+    revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch (error) {
     logger.error('Failed to delete product', error);
@@ -1293,7 +1327,9 @@ export async function createTransformation(
       entityId: created.id,
       details: { productId: data.productId },
     });
+    revalidateTag('products');
     revalidatePath('/admin/transformations');
+    revalidatePath('/');
     revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch {
@@ -1324,7 +1360,9 @@ export async function updateTransformation(
       entityType: 'Transformation',
       entityId: id,
     });
+    revalidateTag('products');
     revalidatePath('/admin/transformations');
+    revalidatePath('/');
     revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch {
@@ -1342,7 +1380,9 @@ export async function deleteTransformation(id: string): Promise<{ success: boole
       entityType: 'Transformation',
       entityId: id,
     });
+    revalidateTag('products');
     revalidatePath('/admin/transformations');
+    revalidatePath('/');
     revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch {
@@ -1779,6 +1819,8 @@ export async function createAdminOrder(
           isInsideValley: Boolean(data.isInsideValley),
           orderSource: 'ADMIN_MANUAL',
           paymentMethod: paymentMethod as any,
+          paymentVerificationStatus:
+            paymentMethod !== 'COD' && data.paymentReference ? 'PROOF_SUBMITTED' : 'UNPAID',
           paymentReference: data.paymentReference || null,
           notes: data.notes || null,
           subtotal,
@@ -1822,8 +1864,14 @@ export async function createAdminOrder(
       entityId: order.id,
       details: { total: finalTotal, paymentMethod, phone: normalizedPhone },
     });
+    revalidateTag('products');
     revalidatePath('/admin');
+    revalidatePath('/admin/orders');
     revalidatePath('/admin/inventory');
+    revalidatePath('/admin/products');
+    revalidatePath('/');
+    revalidatePath('/shop');
+    revalidatePath('/products/[slug]', 'page');
     return { success: true, id: order.id };
   } catch (error: any) {
     logger.error('Admin order creation failed', error);
@@ -2105,7 +2153,9 @@ export async function importProductsCsv(
     revalidateTag('products');
     revalidatePath('/admin/products');
     revalidatePath('/admin/inventory');
+    revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/products/[slug]', 'page');
     return { success: true, created, updated };
   } catch (error) {
     logger.error('CSV import failed', error);

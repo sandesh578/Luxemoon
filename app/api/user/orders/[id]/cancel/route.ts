@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getUserSession } from '@/lib/auth';
 
@@ -100,6 +101,15 @@ export async function POST(
 
     if ('error' in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+
+    try {
+      revalidateTag('products');
+      revalidatePath('/');
+      revalidatePath('/shop');
+      revalidatePath('/products/[slug]', 'page');
+    } catch {
+      // Ignore outside request store context
     }
 
     return NextResponse.json({ success: true });

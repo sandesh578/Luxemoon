@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -82,6 +82,8 @@ export async function POST(req: Request) {
     });
 
     revalidateTag('categories');
+    revalidatePath('/shop');
+    revalidatePath('/category/[slug]', 'page');
     return NextResponse.json(category);
   } catch (error) {
     if (error instanceof Error && error.message === 'Unauthorized') {
