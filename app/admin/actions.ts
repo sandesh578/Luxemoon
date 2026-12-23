@@ -573,6 +573,7 @@ export async function updateSiteConfig(
   });
 
   invalidateSiteConfig();
+  revalidatePath('/', 'layout');
   revalidateTag('products');
   revalidatePath('/');
   revalidatePath('/shop');
@@ -1538,6 +1539,7 @@ export async function updateHomepageContent(
       entityId: '1',
     });
     invalidateSiteConfig();
+  revalidatePath('/', 'layout');
     revalidatePath('/');
     revalidatePath('/admin/homepage');
     return { success: true };

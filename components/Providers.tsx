@@ -144,6 +144,7 @@ export const Providers = ({
   config: SiteConfig;
   initialLocale: Locale;
 }) => {
+  const [liveConfig, setLiveConfig] = useState<SiteConfig>(config);
   const [isInsideValley, setInsideValleyState] = useState(true);
   const [items, setItems] = useState<CartItem[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
@@ -191,7 +192,27 @@ export const Providers = ({
     }
 
     setHydrated(true);
+
+    // Refresh public store settings so CDN-cached SSR/ISR pages always use latest WhatsApp number & delivery rules
+    fetch('/api/settings', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((fresh) => {
+        if (fresh && typeof fresh === 'object' && fresh.storeName) {
+          setLiveConfig((prev) => ({
+            ...prev,
+            ...fresh,
+            noticeBarText: prev.noticeBarText,
+            noticeBarEnabled: prev.noticeBarEnabled,
+            noticeBarStill: prev.noticeBarStill,
+          }));
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    setLiveConfig(config);
+  }, [config]);
 
   useEffect(() => {
     const onSessionChange = (ev: Event) => {
@@ -337,23 +358,23 @@ export const Providers = ({
     return items.reduce((sum, item) => {
       const price = isInsideValley ? item.priceInside : item.priceOutside;
       const basePrice = Number(price) || 0;
-      const unitPrice = calculateDiscountedPrice(basePrice, item, config);
+      const unitPrice = calculateDiscountedPrice(basePrice, item, liveConfig);
       return sum + unitPrice * item.quantity;
     }, 0);
-  }, [items, isInsideValley, config]);
+  }, [items, isInsideValley, liveConfig]);
 
   const deliveryCharge = useMemo(
     () =>
-      cartTotal >= config.freeDeliveryThreshold
+      cartTotal >= liveConfig.freeDeliveryThreshold
         ? 0
         : isInsideValley
-          ? config.deliveryChargeInside
-          : config.deliveryChargeOutside,
+          ? liveConfig.deliveryChargeInside
+          : liveConfig.deliveryChargeOutside,
     [
       cartTotal,
-      config.freeDeliveryThreshold,
-      config.deliveryChargeInside,
-      config.deliveryChargeOutside,
+      liveConfig.freeDeliveryThreshold,
+      liveConfig.deliveryChargeInside,
+      liveConfig.deliveryChargeOutside,
       isInsideValley,
     ]
   );
@@ -368,7 +389,7 @@ export const Providers = ({
     document.documentElement.lang = locale;
   }, [locale]);
 
-  const configValue = useMemo(() => ({ config }), [config]);
+  const configValue = useMemo(() => ({ config: liveConfig }), [liveConfig]);
   const i18nValue = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
   const locationValue = useMemo(
     () => ({ isInsideValley, toggleLocation, setInsideValley }),
