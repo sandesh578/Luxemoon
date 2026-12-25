@@ -204,7 +204,7 @@ export function ShopClient({
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search haircare & press Enter..."
-                className="w-full sm:w-64 pl-9 pr-3 py-2 text-sm border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
+                className="w-full sm:w-64 h-10 pl-9 pr-3 text-xs sm:text-sm border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
               />
             </form>
 
@@ -227,7 +227,7 @@ export function ShopClient({
                 value={minPriceInput}
                 onChange={(e) => setMinPriceInput(e.target.value)}
                 placeholder="Min"
-                className="w-20 px-2.5 py-2 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
+                className="w-20 h-10 px-2.5 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
               />
               <span className="text-xs text-stone-400">–</span>
               <input
@@ -238,11 +238,11 @@ export function ShopClient({
                 value={maxPriceInput}
                 onChange={(e) => setMaxPriceInput(e.target.value)}
                 placeholder="Max"
-                className="w-20 px-2.5 py-2 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
+                className="w-20 h-10 px-2.5 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
               />
               <button
                 type="submit"
-                className="px-3 py-2 rounded-xl text-xs font-bold border border-stone-200 bg-white text-stone-700 hover:border-amber-400 transition-colors"
+                className="h-10 px-3.5 rounded-xl text-xs font-bold border border-stone-200 bg-white text-stone-700 hover:border-amber-400 transition-colors"
               >
                 Go
               </button>
@@ -253,7 +253,7 @@ export function ShopClient({
               onClick={() =>
                 pushShopParams({ inStock: inStockOnly ? null : '1', page: null })
               }
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+              className={`h-10 px-3.5 rounded-xl text-xs font-bold border transition ${
                 inStockOnly
                   ? 'bg-stone-900 text-white border-stone-900'
                   : 'bg-white text-stone-600 border-stone-200 hover:border-amber-400'
@@ -302,8 +302,8 @@ export function ShopClient({
                     <Heart className={`w-4 h-4 ${saved ? 'fill-current' : ''}`} />
                   </button>
 
-                  <Link href={`/products/${product.slug}`} prefetch={index < 8} className="cursor-pointer block">
-                    <div className="relative aspect-[3/4] overflow-hidden rounded-3xl bg-stone-100 mb-4 shadow-sm group-hover:shadow-2xl transition-shadow duration-300">
+                  <Link href={`/products/${product.slug}`} prefetch={index < 8} className="cursor-pointer block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-4">
+                    <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-stone-100 mb-4 shadow-sm group-hover:shadow-lg transition-shadow duration-300 border border-stone-200/70">
                       {imgSrc && (
                         <Image
                           src={imgSrc}
@@ -339,8 +339,8 @@ export function ShopClient({
                         </div>
                       )}
                     </div>
-                    <div className="space-y-1.5 px-2">
-                      <h3 className="font-serif text-lg text-stone-900 group-hover:text-amber-700 transition-colors">
+                    <div className="space-y-1.5 px-1">
+                      <h3 className="font-serif text-[16px] md:text-lg font-medium text-stone-900 line-clamp-2 min-h-[2.75rem] group-hover:text-amber-800 transition-colors leading-snug">
                         {product.name}
                       </h3>
                       <div className="flex items-center gap-3">

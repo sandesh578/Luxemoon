@@ -223,7 +223,7 @@ export const Navbar = () => {
                   aria-label="Open navigation menu"
                   aria-expanded={mobileOpen}
                   onClick={() => setMobileOpen(!mobileOpen)}
-                  className="md:hidden text-stone-800 p-1"
+                  className="lg:hidden text-stone-800 p-1 rounded-lg"
                 >
                   <Menu className="w-6 h-6" />
                 </button>
@@ -249,7 +249,7 @@ export const Navbar = () => {
                 </Link>
               </div>
 
-              <div className="hidden md:flex items-center gap-7 text-sm font-semibold text-stone-600 tracking-wide">
+              <div className="hidden lg:flex items-center gap-6 xl:gap-7 text-sm font-semibold text-stone-600 tracking-wide whitespace-nowrap">
                 <Link prefetch={true} href="/" className="hover:text-amber-700 transition-colors">
                   {t('nav.home').toUpperCase()}
                 </Link>

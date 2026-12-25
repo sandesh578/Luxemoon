@@ -139,8 +139,8 @@ export default async function CategoryPage({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12">
           {products.map((product, index) => (
-            <Link key={product.id} href={`/products/${product.slug}`} className="group cursor-pointer block">
-              <div className="relative aspect-[3/4] overflow-hidden rounded-3xl bg-stone-100 mb-6 shadow-sm group-hover:shadow-2xl transition-all duration-500">
+            <Link key={product.id} href={`/products/${product.slug}`} className="group cursor-pointer block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-4">
+              <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-stone-100 mb-4 shadow-sm group-hover:shadow-lg transition-shadow duration-300 border border-stone-200/70">
                 {product.images[0] && (
                   <Image
                     src={optimizeImage(product.images[0])}
@@ -171,8 +171,8 @@ export default async function CategoryPage({
                 )}
               </div>
 
-              <div className="space-y-1 px-2">
-                <h3 className="font-serif text-xl text-stone-900 group-hover:text-amber-700 transition-colors">
+              <div className="space-y-1.5 px-1">
+                <h3 className="font-serif text-[16px] md:text-lg font-medium text-stone-900 line-clamp-2 min-h-[2.75rem] group-hover:text-amber-800 transition-colors leading-snug">
                   {product.name}
                 </h3>
                 <div className="flex items-center gap-3">

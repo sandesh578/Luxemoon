@@ -24,9 +24,10 @@ export function SortDropdown() {
     return (
         <div className="relative inline-block">
             <select
+                aria-label="Sort products"
                 value={currentSort}
                 onChange={handleSortChange}
-                className="appearance-none bg-white border border-stone-200 text-stone-700 py-2 pl-4 pr-10 rounded-full text-sm font-bold shadow-sm focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+                className="appearance-none h-10 bg-white border border-stone-200 text-stone-700 pl-3.5 pr-9 rounded-xl text-xs font-bold shadow-xs hover:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer transition-colors"
             >
                 <option value="">{t('sort.default')}</option>
                 <option value="bestselling">{t('sort.bestSelling')}</option>

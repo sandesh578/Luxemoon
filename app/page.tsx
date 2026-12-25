@@ -9,6 +9,7 @@ import { unstable_cache } from 'next/cache';
 import { formatCurrency } from '@/lib/currency';
 import { getSiteConfig } from '@/lib/settings-server';
 import { isDiscountActive } from '@/lib/settings';
+import { optimizeImage } from '@/lib/image';
 import { sanitizeAdminHtml } from '@/lib/sanitize-admin-html';
 import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
 
@@ -328,15 +329,16 @@ async function HomeContent({ locale }: { locale: Locale }) {
         <section className="py-16 md:py-20 lg:py-24 px-4 bg-white relative overflow-hidden">
           <div className="absolute top-0 right-0 w-96 h-96 bg-amber-50 rounded-full blur-3xl -mr-48 -mt-48 opacity-40" />
           <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16 items-center rounded-3xl border border-stone-200/70 bg-white/80 p-6 md:p-10 shadow-sm">
-            <div className="relative aspect-[4/5] rounded-2xl overflow-hidden shadow-xl">
+              <div className="relative aspect-[4/5] rounded-2xl overflow-hidden shadow-lg bg-stone-100 border border-stone-200/70">
               <Image
-                src={
+                src={optimizeImage(
                   (((content?.promotionalImages as string[]) || [])[0]) ||
                   'https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?q=80&w=1974&auto=format&fit=crop'
-                }
+                )}
                 className="object-cover"
                 alt="Brand Story"
                 fill
+                quality={75}
                 sizes="(max-width: 768px) 100vw, 50vw"
                 loading="lazy"
               />
@@ -408,14 +410,15 @@ async function HomeContent({ locale }: { locale: Locale }) {
                     <Link
                       prefetch={i < 4 ? true : undefined}
                       href={`/products/${p.slug}`}
-                      className="w-full relative aspect-[4/5] rounded-2xl overflow-hidden bg-stone-800 mb-4 md:mb-6 shadow-2xl block card-premium border border-stone-700/60"
+                      className="w-full relative aspect-[3/4] rounded-2xl overflow-hidden bg-stone-800 mb-4 md:mb-6 shadow-xl block card-premium border border-stone-700/60"
                     >
                       {p.images && p.images[0] && (
                         <Image
-                          src={p.images[0]}
-                          className="object-cover group-hover:scale-110 transition-transform duration-700"
+                          src={optimizeImage(p.images[0])}
+                          className="object-cover group-hover:scale-105 transition-transform duration-700"
                           alt={p.name}
                           fill
+                          quality={75}
                           sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, 33vw"
                           loading="lazy"
                         />
@@ -688,15 +691,15 @@ function ProductGrid({
         <StaggerContainer className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 md:gap-8">
           {products.map((p, i) => (
             <StaggerItem key={p.id} staggerIndex={i}>
-              <Link prefetch={i < 4 ? true : undefined} href={`/products/${p.slug}`} className="block group">
-                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-stone-100 mb-4 shadow-sm border border-stone-200/50">
+              <Link prefetch={i < 4 ? true : undefined} href={`/products/${p.slug}`} className="block group rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-4">
+                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-stone-100 mb-4 shadow-sm group-hover:shadow-lg transition-shadow duration-300 border border-stone-200/70">
                   {p.images && p.images[0] && (
                     <Image
-                      src={p.images[0]}
-                      className="object-cover group-hover:scale-105 transition-transform duration-700"
+                      src={optimizeImage(p.images[0])}
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
                       alt={p.name}
                       fill
-                      quality={85}
+                      quality={75}
                       sizes="(max-width: 640px) 50vw, 25vw"
                       // First `priorityCount` images are above the fold — preload them for LCP
                       priority={i < priorityCount}
@@ -704,19 +707,19 @@ function ProductGrid({
                     />
                   )}
                   {p.originalPrice && p.originalPrice > p.priceInside && (
-                    <span className="absolute top-3 left-3 bg-amber-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-lg z-10">
+                    <span className="absolute top-3 left-3 bg-amber-600 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-md z-10">
                       {offerLabel}
                     </span>
                   )}
                   {p.isNew && (
-                    <span className="absolute top-3 right-3 bg-stone-900 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-lg z-10 uppercase tracking-widest">
+                    <span className="absolute top-3 right-3 bg-stone-900 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-md z-10 uppercase tracking-widest">
                       {newLabel}
                     </span>
                   )}
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-500" />
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-300" />
                 </div>
                 <div className="space-y-1.5 px-1">
-                  <h3 className="text-sm font-bold text-stone-900 line-clamp-1 group-hover:text-amber-700 transition-colors uppercase tracking-tight">
+                  <h3 className="font-serif text-[15px] md:text-base font-medium text-stone-900 line-clamp-2 min-h-[2.5rem] group-hover:text-amber-800 transition-colors leading-snug">
                     {p.name}
                   </h3>
                   <div className="flex items-center gap-2.5">
@@ -724,7 +727,7 @@ function ProductGrid({
                       {formatCurrency(p.priceInside, currencyCode)}
                     </span>
                     {p.originalPrice && p.originalPrice > p.priceInside && (
-                      <span className="text-stone-400 line-through text-[11px] font-medium">
+                      <span className="text-stone-400 line-through text-xs font-medium">
                         {formatCurrency(p.originalPrice, currencyCode)}
                       </span>
                     )}
