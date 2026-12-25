@@ -85,3 +85,12 @@
   - Compressed `public/favicon.ico` from `589,020` bytes down to `2,836` bytes (`3,159` bytes transferred).
 
 ---
+
+## Homepage Editorial Hero & Community Video Showcase Upgrade
+- **Status**: Complete & Verified
+- **Key Changes**:
+  - `components/HeroSlider.tsx`: Upgraded to a centered, viewport-fitted luxury showcase stage (`min-h-[500px] md:h-[min(620px,76vh)]`) so Luxe Moon vertical portrait product imagery (`combo.png`, `shampoo.jpg`) renders crisp and uncropped beside high-contrast typography and CTA (`showcase` layout default, plus optional `banner` full-bleed 16:9 mode).
+  - `components/CommunitySlider.tsx` & `app/page.tsx`: Redesigned the **"Loved by the Community"** horizontal showcase inspired by luxury skincare community video carousels in Luxe Moon's warm cream/espresso/gold palette — symmetrical 5-card centered layout with elevated center spotlight (eliminating CSS transform clipping), top-right stacked circular Mute & Play/Pause video controls, HTML5 MP4/MOV/WebM + YouTube/Vimeo embed support, aligned product thumbnail/title/NPR price bar + full-width pill `Add to cart` CTA, and automatic fallback Luxe Moon routine cards when no custom videos have been uploaded yet.
+  - `components/admin/VideoUpload.tsx`, `app/admin/homepage/page.tsx`, `app/api/upload/route.ts`, `app/admin/actions.ts`, `next.config.ts`: Added bulk drag-and-drop video upload (`.mp4`, `.mov`, `.webm` up to 50MB) with live XHR upload % progress, `caption`/handle inputs, `showcase`/`banner` Hero layout picker, `mediaUrl` sanitization, and `frame-src` CSP allowlisting for YouTube/Vimeo embeds.
+
+---

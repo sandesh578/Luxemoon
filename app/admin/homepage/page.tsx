@@ -24,6 +24,7 @@ interface HeroSlide {
     subtitle: string;
     link: string;
     buttonText: string;
+    layout?: 'showcase' | 'banner';
 }
 
 interface Banner {
@@ -36,6 +37,7 @@ interface CommunityReview {
     mediaUrl: string;
     mediaType: 'video' | 'image';
     productId: string;
+    caption?: string;
 }
 
 export default function HomepageManager() {
@@ -250,7 +252,18 @@ export default function HomepageManager() {
                                         <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Subtitle</label>
                                         <textarea className="w-full p-2 border rounded-lg text-sm" rows={2} value={slide.subtitle} onChange={e => updateHero(i, { subtitle: e.target.value })} />
                                     </div>
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Hero Layout</label>
+                                            <select
+                                                className="w-full p-2 border rounded-lg text-sm bg-white"
+                                                value={slide.layout || 'showcase'}
+                                                onChange={e => updateHero(i, { layout: e.target.value as 'showcase' | 'banner' })}
+                                            >
+                                                <option value="showcase">Centered Showcase (Best for Product Photos)</option>
+                                                <option value="banner">Full-Bleed Landscape Banner (16:9)</option>
+                                            </select>
+                                        </div>
                                         <div>
                                             <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Button Text</label>
                                             <input className="w-full p-2 border rounded-lg text-sm" value={slide.buttonText} onChange={e => updateHero(i, { buttonText: e.target.value })} />
@@ -308,17 +321,44 @@ export default function HomepageManager() {
 
             {/* Community Reviews */}
             <section className="space-y-4">
-                <div className="flex justify-between items-center">
-                    <h2 className="text-xl font-serif font-bold text-stone-900 flex items-center gap-2">
-                        <ImageIcon className="text-stone-400 w-5 h-5" />
-                        Loved by the Community
-                    </h2>
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                    <div>
+                        <h2 className="text-xl font-serif font-bold text-stone-900 flex items-center gap-2">
+                            <ImageIcon className="text-stone-400 w-5 h-5" />
+                            Loved by the Community (Video &amp; Routine Reels)
+                        </h2>
+                        <p className="text-xs text-stone-500 mt-0.5">
+                            Upload vertical 9:16 videos (.mp4, .mov, .webm) or portrait photos and link each card to a Luxe Moon product.
+                        </p>
+                    </div>
                     <button
-                        onClick={() => setCommunityReviews([...communityReviews, { mediaUrl: '', mediaType: 'video', productId: '' }])}
+                        type="button"
+                        onClick={() => setCommunityReviews([...communityReviews, { mediaUrl: '', mediaType: 'video', productId: '', caption: '' }])}
                         className="text-amber-700 font-bold text-sm bg-amber-50 px-3 py-1.5 rounded-lg hover:bg-amber-100 transition-colors"
                     >
-                        + Add Review
+                        + Add Video / Card
                     </button>
+                </div>
+
+                <div className="bg-amber-50/50 border-2 border-amber-200/50 border-dashed rounded-2xl p-6 relative">
+                    <h3 className="text-sm font-bold text-amber-900 mb-1">Quick Bulk Video Upload (9:16 Reels / Routine Clips)</h3>
+                    <p className="text-xs text-amber-700/80 mb-4">
+                        Drop multiple MP4, MOV, or WebM videos here to create community video cards automatically, then pick each card&apos;s product below.
+                    </p>
+                    <VideoUpload
+                        videoUrl=""
+                        multiple
+                        onChange={() => {}}
+                        onBulkUrls={(urls) => {
+                            const newCards: CommunityReview[] = urls.map((url) => ({
+                                mediaUrl: url,
+                                mediaType: 'video',
+                                productId: '',
+                                caption: '',
+                            }));
+                            setCommunityReviews((prev) => [...prev, ...newCards]);
+                        }}
+                    />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -376,6 +416,24 @@ export default function HomepageManager() {
                                     />
                                 )}
                                 
+                                <div>
+                                    <label className="block text-xs font-bold text-stone-400 uppercase mb-1">
+                                        Caption / Handle (optional)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        maxLength={60}
+                                        placeholder="e.g. @aavya.ktm • Step 3 Gloss"
+                                        className="w-full p-2 border border-stone-200 rounded-lg text-sm"
+                                        value={review.caption || ''}
+                                        onChange={(e) => {
+                                            const next = [...communityReviews];
+                                            next[i].caption = e.target.value;
+                                            setCommunityReviews(next);
+                                        }}
+                                    />
+                                </div>
+
                                 <div>
                                     <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Linked Product</label>
                                     <ProductSearchPicker

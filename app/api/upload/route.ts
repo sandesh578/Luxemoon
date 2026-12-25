@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     // Never allow SVG in customer uploads (prevents stored SVG script payloads)
     const allowedFormats =
       data.assetType === 'video'
-        ? 'mp4'
+        ? 'mp4,mov,webm'
         : data.context === 'logos'
           ? 'jpg,jpeg,png,webp,svg'
           : 'jpg,jpeg,png,webp';

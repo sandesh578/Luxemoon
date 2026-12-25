@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { sanitizeExternalHref } from '@/lib/security';
 import Image from 'next/image';
-import { ChevronRight, ChevronLeft } from 'lucide-react';
+import { ChevronRight, ChevronLeft, ShieldCheck, Truck } from 'lucide-react';
+import { sanitizeExternalHref } from '@/lib/security';
+import { optimizeImage } from '@/lib/image';
 
 interface Slide {
     image: string;
@@ -13,6 +14,7 @@ interface Slide {
     subtitle: string;
     link: string;
     buttonText: string;
+    layout?: 'showcase' | 'banner';
 }
 
 export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
@@ -27,17 +29,16 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
         const slideWidth = scrollRef.current.clientWidth;
         scrollRef.current.scrollTo({
             left: slideWidth * index,
-            behavior: 'smooth'
+            behavior: 'smooth',
         });
     }, []);
 
-    // Auto-advance timer. Resets on manual interaction.
     const resetTimer = useCallback(() => {
         if (timerRef.current) clearInterval(timerRef.current);
         if (slideCount <= 1) return;
         timerRef.current = setInterval(() => {
             setCurrent((prev) => (prev + 1) % slideCount);
-        }, 6000);
+        }, 6500);
     }, [slideCount]);
 
     useEffect(() => {
@@ -52,7 +53,6 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
         };
     }, [resetTimer]);
 
-
     const handleScroll = useCallback(() => {
         if (!scrollRef.current) return;
         if (scrollRafRef.current !== null) return;
@@ -62,28 +62,37 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                 scrollRafRef.current = null;
                 return;
             }
-
             const slideWidth = scrollRef.current.clientWidth;
             const scrollPosition = scrollRef.current.scrollLeft;
-            const nextIndex = Math.round(scrollPosition / slideWidth);
+            const nextIndex = slideWidth > 0 ? Math.round(scrollPosition / slideWidth) : 0;
             setCurrent((prev) => (prev === nextIndex ? prev : nextIndex));
             scrollRafRef.current = null;
         });
     }, []);
 
-    const goToSlide = useCallback((index: number) => {
-        scrollToIndex(index);
-        setCurrent(index);
-        resetTimer();
-    }, [scrollToIndex, resetTimer]);
+    const goToSlide = useCallback(
+        (index: number) => {
+            scrollToIndex(index);
+            setCurrent(index);
+            resetTimer();
+        },
+        [scrollToIndex, resetTimer]
+    );
 
     if (!slides || slideCount === 0) return null;
 
     return (
-        <div
-            className="relative w-full h-[360px] sm:h-[440px] md:h-auto md:aspect-video overflow-hidden bg-stone-900 group"
+        <section
+            aria-label="Featured Luxe Moon Showcase"
+            className="relative w-full min-h-[500px] sm:min-h-[540px] md:h-[min(620px,76vh)] md:min-h-[520px] overflow-hidden bg-[#15100E] group"
             style={{ touchAction: 'pan-y' }}
         >
+            {/* Subtle warm champagne glow across stage */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_72%_45%,rgba(217,119,6,0.16),transparent_58%),radial-gradient(ellipse_at_18%_80%,rgba(245,235,220,0.06),transparent_50%)]"
+            />
+
             <div
                 ref={scrollRef}
                 onScroll={handleScroll}
@@ -93,91 +102,169 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                 {slides.map((slide, index) => {
                     const isActive = index === current;
                     const isFirst = index === 0;
-                    const fallbackSrc = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-                    const desktopSrc = slide.image || slide.mobileImage || fallbackSrc;
+                    const fallbackSrc =
+                        'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                    const desktopSrc = optimizeImage(slide.image || slide.mobileImage) || fallbackSrc;
+                    const mobileSrc = optimizeImage(slide.mobileImage || slide.image) || fallbackSrc;
+                    const isFullBleedBanner = slide.layout === 'banner';
+                    const HeadingTag = isFirst ? 'h1' : 'h2';
 
                     return (
                         <div
                             key={index}
                             aria-hidden={!isActive}
-                            className="w-full h-full flex-shrink-0 snap-center relative"
+                            className="w-full h-full flex-shrink-0 snap-center relative flex items-center"
                         >
-                            {slide.mobileImage ? (
+                            {isFullBleedBanner ? (
                                 <>
-                                    <Image
-                                        src={slide.mobileImage}
-                                        className="object-cover object-center md:hidden"
-                                        alt={slide.title || 'Luxe Moon Hero'}
-                                        fill
-                                        quality={isFirst ? 85 : 75}
-                                        priority={false}
-                                        loading={isFirst ? 'eager' : 'lazy'}
-                                        sizes="100vw"
-                                        decoding={isFirst ? 'sync' : 'async'}
-                                    />
-                                    <Image
-                                        src={desktopSrc}
-                                        className="object-cover object-center hidden md:block"
-                                        alt={slide.title || 'Luxe Moon Hero'}
-                                        fill
-                                        quality={isFirst ? 85 : 75}
-                                        priority={isFirst}
-                                        loading={isFirst ? 'eager' : 'lazy'}
-                                        sizes="100vw"
-                                        fetchPriority={isFirst ? 'high' : 'auto'}
-                                        decoding={isFirst ? 'sync' : 'async'}
-                                    />
+                                    {slide.mobileImage ? (
+                                        <>
+                                            <Image
+                                                src={mobileSrc}
+                                                className="object-cover object-center md:hidden"
+                                                alt={slide.title || 'Luxe Moon Hero'}
+                                                fill
+                                                quality={isFirst ? 85 : 75}
+                                                priority={false}
+                                                loading={isFirst ? 'eager' : 'lazy'}
+                                                sizes="100vw"
+                                            />
+                                            <Image
+                                                src={desktopSrc}
+                                                className="object-cover object-center hidden md:block"
+                                                alt={slide.title || 'Luxe Moon Hero'}
+                                                fill
+                                                quality={isFirst ? 85 : 75}
+                                                priority={isFirst}
+                                                loading={isFirst ? 'eager' : 'lazy'}
+                                                sizes="100vw"
+                                                fetchPriority={isFirst ? 'high' : 'auto'}
+                                            />
+                                        </>
+                                    ) : (
+                                        <Image
+                                            src={desktopSrc}
+                                            className="object-cover object-center"
+                                            alt={slide.title || 'Luxe Moon Hero'}
+                                            fill
+                                            quality={isFirst ? 85 : 75}
+                                            priority={isFirst}
+                                            loading={isFirst ? 'eager' : 'lazy'}
+                                            sizes="100vw"
+                                            fetchPriority={isFirst ? 'high' : 'auto'}
+                                        />
+                                    )}
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/30 pointer-events-none" />
+
+                                    <div className="relative z-10 max-w-4xl mx-auto px-6 sm:px-10 text-center space-y-4 md:space-y-5">
+                                        <span className="inline-block px-3.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-[10px] sm:text-xs font-bold tracking-[0.22em] uppercase text-amber-200">
+                                            Korean Nano Botox • Official Nepal Store
+                                        </span>
+                                        <HeadingTag
+                                            className="font-serif text-3xl sm:text-5xl lg:text-6xl text-white leading-[1.08] tracking-tight"
+                                            style={{ textShadow: '0 2px 16px rgba(0,0,0,0.55)' }}
+                                        >
+                                            {slide.title}
+                                        </HeadingTag>
+                                        <p className="text-white/90 text-sm sm:text-base md:text-lg font-light max-w-2xl mx-auto leading-relaxed">
+                                            {slide.subtitle}
+                                        </p>
+                                        <div className="pt-2 flex justify-center">
+                                            <Link
+                                                href={sanitizeExternalHref(slide.link) || '/shop'}
+                                                tabIndex={isActive ? 0 : -1}
+                                                className="inline-flex items-center justify-center gap-2 group/btn px-8 py-3.5 bg-white text-stone-900 font-bold rounded-full hover:bg-amber-50 hover:scale-105 transition-all shadow-xl text-xs sm:text-sm md:text-base active:scale-95"
+                                            >
+                                                {slide.buttonText || 'SHOP NOW'}
+                                                <ChevronRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
+                                            </Link>
+                                        </div>
+                                    </div>
                                 </>
                             ) : (
-                                <Image
-                                    src={desktopSrc}
-                                    className="object-cover object-center"
-                                    alt={slide.title || 'Luxe Moon Hero'}
-                                    fill
-                                    quality={isFirst ? 85 : 75}
-                                    priority={isFirst}
-                                    loading={isFirst ? 'eager' : 'lazy'}
-                                    sizes="100vw"
-                                    fetchPriority={isFirst ? 'high' : 'auto'}
-                                    decoding={isFirst ? 'sync' : 'async'}
-                                />
-                            )}
+                                <>
+                                    {/* Soft blurred ambient atmosphere derived cleanly from active media */}
+                                    <Image
+                                        src={desktopSrc}
+                                        aria-hidden="true"
+                                        alt=""
+                                        fill
+                                        quality={60}
+                                        loading={isFirst ? 'eager' : 'lazy'}
+                                        sizes="100vw"
+                                        className="object-cover object-center opacity-20 blur-2xl scale-110 pointer-events-none select-none"
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-r from-[#14100E]/95 via-[#18120F]/85 to-[#14100E]/75 pointer-events-none" />
 
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/25 md:from-black/70 md:via-black/30 md:to-black/15 pointer-events-none" />
+                                    <div className="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 md:px-14 py-9 md:py-10 grid grid-cols-1 md:grid-cols-12 items-center gap-6 md:gap-10">
+                                        {/* Centered Luxury Focal Image Pedestal (top on mobile, right-center on desktop) */}
+                                        <div className="order-1 md:order-2 md:col-span-6 lg:col-span-5 flex items-center justify-center">
+                                            <div className="relative w-[178px] sm:w-[215px] md:w-[268px] lg:w-[295px] aspect-[2/3] max-h-[268px] sm:max-h-[322px] md:max-h-[445px] rounded-[24px] overflow-hidden bg-[#1D1612] border border-amber-200/25 shadow-[0_28px_80px_rgba(0,0,0,0.72)] ring-1 ring-white/10">
+                                                <Image
+                                                    src={mobileSrc}
+                                                    className="object-cover object-center md:hidden"
+                                                    alt={slide.title || 'Luxe Moon Hero'}
+                                                    fill
+                                                    quality={isFirst ? 85 : 75}
+                                                    priority={false}
+                                                    loading={isFirst ? 'eager' : 'lazy'}
+                                                    sizes="(max-width: 768px) 220px, 300px"
+                                                />
+                                                <Image
+                                                    src={desktopSrc}
+                                                    className="object-cover object-center hidden md:block"
+                                                    alt={slide.title || 'Luxe Moon Hero'}
+                                                    fill
+                                                    quality={isFirst ? 85 : 75}
+                                                    priority={isFirst}
+                                                    loading={isFirst ? 'eager' : 'lazy'}
+                                                    sizes="(max-width: 768px) 220px, 300px"
+                                                    fetchPriority={isFirst ? 'high' : 'auto'}
+                                                />
+                                                <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-black/10 rounded-[24px]" />
+                                            </div>
+                                        </div>
 
-                            <div className="absolute inset-0 flex items-center justify-center text-center px-4 sm:px-6 md:px-12">
-                                <div
-                                    className={`max-w-4xl space-y-2 sm:space-y-3 md:space-y-5 w-full transition-all duration-700 ${
-                                        isActive ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
-                                    }`}
-                                >
-                                    <span className="inline-block px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-[10px] sm:text-xs font-bold tracking-[0.22em] uppercase text-amber-200">
-                                        Korean Nano Botox • Official Nepal Store
-                                    </span>
-                                    <h2
-                                        className="font-serif text-2xl sm:text-4xl md:text-5xl lg:text-6xl text-white leading-[1.08] tracking-tight"
-                                        style={{ textShadow: '0 2px 16px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.35)' }}
-                                    >
-                                        {slide.title}
-                                    </h2>
-                                    <p
-                                        className="text-white/90 text-xs sm:text-sm md:text-base lg:text-lg font-light tracking-wide max-w-2xl mx-auto leading-relaxed line-clamp-2 sm:line-clamp-none"
-                                        style={{ textShadow: '0 1px 6px rgba(0,0,0,0.4)' }}
-                                    >
-                                        {slide.subtitle}
-                                    </p>
-                                    <div className="pt-1 sm:pt-2 md:pt-4 flex justify-center w-full">
-                                        <Link
-                                            href={sanitizeExternalHref(slide.link) || '/shop'}
-                                            tabIndex={isActive ? 0 : -1}
-                                            className="inline-flex items-center justify-center gap-2 group/btn px-5 py-2 sm:px-7 sm:py-2.5 md:px-10 md:py-3.5 bg-white text-stone-900 font-bold rounded-full hover:bg-stone-100 hover:scale-105 transition-all shadow-xl text-[11px] sm:text-xs md:text-sm lg:text-base active:scale-95 border border-white/80"
+                                        {/* Editorial Typography & CTA (bottom-center on mobile, left-balanced on desktop) */}
+                                        <div
+                                            className={`order-2 md:order-1 md:col-span-6 lg:col-span-7 text-center md:text-left space-y-3.5 md:space-y-5 transition-all duration-700 ${
+                                                isActive ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+                                            }`}
                                         >
-                                            {slide.buttonText || 'SHOP NOW'}
-                                            <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 group-hover/btn:translate-x-1 transition-transform" />
-                                        </Link>
+                                            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-300/30 text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase text-amber-200">
+                                                Korean Nano Botox • Official Nepal Store
+                                            </span>
+                                            <HeadingTag
+                                                className="font-serif text-3xl sm:text-4xl lg:text-5xl xl:text-[54px] text-white leading-[1.08] tracking-tight"
+                                                style={{ textShadow: '0 2px 18px rgba(0,0,0,0.5)' }}
+                                            >
+                                                {slide.title}
+                                            </HeadingTag>
+                                            <p className="text-stone-300 text-xs sm:text-sm md:text-base lg:text-lg font-light max-w-xl mx-auto md:mx-0 leading-relaxed line-clamp-3 md:line-clamp-none">
+                                                {slide.subtitle}
+                                            </p>
+                                            <div className="pt-1 md:pt-2 flex flex-col sm:flex-row items-center justify-center md:justify-start gap-3 sm:gap-4">
+                                                <Link
+                                                    href={sanitizeExternalHref(slide.link) || '/shop'}
+                                                    tabIndex={isActive ? 0 : -1}
+                                                    className="inline-flex items-center justify-center gap-2 group/btn px-7 py-3 md:px-9 md:py-3.5 bg-[#FDFCFB] text-stone-900 font-bold rounded-full hover:bg-amber-100 hover:scale-[1.03] transition-all shadow-xl text-xs sm:text-sm tracking-wide active:scale-95"
+                                                >
+                                                    {slide.buttonText || 'SHOP NOW'}
+                                                    <ChevronRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
+                                                </Link>
+                                                <div className="flex items-center gap-4 text-[11px] sm:text-xs text-stone-300/90 font-medium">
+                                                    <span className="inline-flex items-center gap-1.5">
+                                                        <Truck className="w-3.5 h-3.5 text-amber-400" /> 77 Districts COD
+                                                    </span>
+                                                    <span className="inline-flex items-center gap-1.5">
+                                                        <ShieldCheck className="w-3.5 h-3.5 text-amber-400" /> Authentic Formula
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                            </div>
+                                </>
+                            )}
                         </div>
                     );
                 })}
@@ -185,20 +272,20 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
 
             {slideCount > 1 && (
                 <>
-                    <div className="absolute bottom-1 sm:bottom-3 md:bottom-6 left-1/2 -translate-x-1/2 flex gap-1.5 sm:gap-2.5 z-20">
+                    <div className="absolute bottom-2 md:bottom-5 left-1/2 -translate-x-1/2 flex gap-1.5 sm:gap-2.5 z-20">
                         {slides.map((_, i) => (
                             <button
                                 key={i}
                                 type="button"
                                 onClick={() => goToSlide(i)}
                                 aria-label={`Go to slide ${i + 1}`}
-                                className="py-3 px-0.5 flex items-center"
+                                className="py-2.5 px-1 flex items-center"
                             >
                                 <span
                                     className={`block transition-all duration-500 rounded-full h-1 sm:h-1.5 ${
                                         i === current
-                                            ? 'w-6 sm:w-10 bg-white'
-                                            : 'w-3 sm:w-4 bg-white/40 hover:bg-white/60'
+                                            ? 'w-7 sm:w-10 bg-amber-400'
+                                            : 'w-3 sm:w-4 bg-white/35 hover:bg-white/60'
                                     }`}
                                 />
                             </button>
@@ -206,21 +293,23 @@ export const HeroSlider = ({ slides }: { slides: Slide[] }) => {
                     </div>
 
                     <button
+                        type="button"
                         onClick={() => goToSlide((current - 1 + slideCount) % slideCount)}
                         aria-label="Previous slide"
-                        className="absolute left-4 md:left-8 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 text-white hover:bg-white hover:text-stone-900 border border-white/20 transition-all backdrop-blur-md opacity-0 group-hover:opacity-100 hover:scale-110 active:scale-95 hidden md:flex"
+                        className="absolute left-4 md:left-6 top-1/2 -translate-y-1/2 p-2.5 md:p-3 rounded-full bg-black/35 text-white hover:bg-white hover:text-stone-900 border border-white/15 transition-all backdrop-blur-md opacity-0 group-hover:opacity-100 hover:scale-105 active:scale-95 hidden md:flex z-20"
                     >
-                        <ChevronLeft className="w-5 h-5 md:w-6 md:h-6" />
+                        <ChevronLeft className="w-5 h-5" />
                     </button>
                     <button
+                        type="button"
                         onClick={() => goToSlide((current + 1) % slideCount)}
                         aria-label="Next slide"
-                        className="absolute right-4 md:right-8 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 text-white hover:bg-white hover:text-stone-900 border border-white/20 transition-all backdrop-blur-md opacity-0 group-hover:opacity-100 hover:scale-110 active:scale-95 hidden md:flex"
+                        className="absolute right-4 md:right-6 top-1/2 -translate-y-1/2 p-2.5 md:p-3 rounded-full bg-black/35 text-white hover:bg-white hover:text-stone-900 border border-white/15 transition-all backdrop-blur-md opacity-0 group-hover:opacity-100 hover:scale-105 active:scale-95 hidden md:flex z-20"
                     >
-                        <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
+                        <ChevronRight className="w-5 h-5" />
                     </button>
                 </>
             )}
-        </div>
+        </section>
     );
 };

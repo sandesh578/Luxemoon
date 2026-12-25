@@ -1862,6 +1862,24 @@ export async function updateHomepageContent(
             : slide
         )
       : [];
+    const sanitizedCommunityReviews = Array.isArray(data.communityReviews)
+      ? data.communityReviews
+          .filter((item: any) => item && typeof item === 'object')
+          .map((item: any) => {
+            const rawMediaUrl = typeof item.mediaUrl === 'string' ? item.mediaUrl.trim() : '';
+            const safeMediaUrl = rawMediaUrl
+              ? sanitizeExternalHref(rawMediaUrl) || ''
+              : '';
+            return {
+              mediaUrl: safeMediaUrl,
+              mediaType: item.mediaType === 'image' ? 'image' : 'video',
+              productId: typeof item.productId === 'string' ? item.productId.trim() : '',
+              ...(typeof item.caption === 'string' && item.caption.trim()
+                ? { caption: item.caption.trim().slice(0, 60) }
+                : {}),
+            };
+          })
+      : [];
     await prisma.homepageContent.upsert({
       where: { id: 1 },
       update: {
@@ -1874,7 +1892,7 @@ export async function updateHomepageContent(
         heritageSubtitle: data.heritageSubtitle !== undefined ? data.heritageSubtitle : undefined,
         heritageTitle: data.heritageTitle !== undefined ? data.heritageTitle : undefined,
         heritageBody: data.heritageBody !== undefined ? data.heritageBody : undefined,
-        communityReviews: data.communityReviews || [],
+        communityReviews: sanitizedCommunityReviews,
       },
       create: {
         id: 1,
@@ -1887,7 +1905,7 @@ export async function updateHomepageContent(
         heritageSubtitle: data.heritageSubtitle || 'OUR HERITAGE',
         heritageTitle: data.heritageTitle || 'Honoring the Art of Korean Cosmetics.',
         heritageBody: data.heritageBody || '',
-        communityReviews: data.communityReviews || [],
+        communityReviews: sanitizedCommunityReviews,
       },
     });
     await recordAdminAuditLog({

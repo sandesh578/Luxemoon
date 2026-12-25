@@ -153,7 +153,8 @@ const getCachedHomepageData = unstable_cache(
       .slice(0, Math.max(0, 4 - manualBestSellers.length));
     const bestSellers = [...manualBestSellers, ...bestsellerFallback];
 
-    const fullCommunityReviews = communityReviewsRaw
+    const configuredReviews = communityReviewsRaw
+      .filter((review) => Boolean(review?.mediaUrl))
       .map((review) => {
         if (!review.productId) return review;
         const product = communityProductById.get(review.productId);
@@ -169,6 +170,37 @@ const getCachedHomepageData = unstable_cache(
         };
       })
       .filter((review): review is NonNullable<typeof review> => Boolean(review));
+
+    const fallbackCommunitySource: Array<{ slug: string; mediaUrl?: string; caption: string }> = [
+      { slug: 'anti-hair-fall-shampoo', caption: 'Step 1 • Cleanse Roots' },
+      { slug: 'shining-silk-hair-mask', caption: 'Step 2 • Deep Silk Mask' },
+      { slug: 'nano-botox-3-step-combo', caption: 'Complete 3-Step Routine' },
+      { slug: 'soft-silky-serum', caption: 'Step 3 • Glass Shine Serum' },
+      { slug: 'anti-hair-fall-shampoo', mediaUrl: '/products/shampoo2.jpg', caption: 'Daily Salon Finish' },
+    ];
+
+    const defaultShowcaseReviews = fallbackCommunitySource
+      .map((entry) => {
+        const product = targetedProducts.find((p) => p.slug === entry.slug);
+        if (!product) return null;
+        const primaryImage =
+          product.images[0] ||
+          'https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?q=80&w=400';
+        return {
+          mediaUrl: entry.mediaUrl || primaryImage,
+          mediaType: 'image' as const,
+          productId: product.id,
+          caption: entry.caption,
+          product: {
+            ...product,
+            image: primaryImage,
+          },
+        };
+      })
+      .filter((review): review is NonNullable<typeof review> => Boolean(review));
+
+    const fullCommunityReviews =
+      configuredReviews.length > 0 ? configuredReviews : defaultShowcaseReviews;
 
     return {
       content,
