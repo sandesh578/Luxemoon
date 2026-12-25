@@ -139,6 +139,12 @@ export function CommunityShowcaseCard({
   const toggleMute = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!isActive) {
+      onActivate();
+      setIsMuted(false);
+      setUserPlayOverride(true);
+      return;
+    }
     setIsMuted((prev) => !prev);
   };
 
@@ -171,7 +177,10 @@ export function CommunityShowcaseCard({
       }`}
     >
       {/* Fixed 9:16 Portrait Media Container — consistent height, zero bottom clipping */}
-      <div className="relative w-full aspect-[9/16] overflow-hidden bg-stone-900">
+      <div
+        onClick={isVideo && !embedUrl && isActive && !mediaError ? togglePlay : undefined}
+        className="relative w-full aspect-[9/16] overflow-hidden bg-stone-900"
+      >
         <Image
           src={isVideo ? fallbackImage : optimizeImage(review.mediaUrl || fallbackImage)}
           alt={review.title || review.caption || review.product?.name || 'Luxe Moon Community'}
@@ -210,35 +219,50 @@ export function CommunityShowcaseCard({
               />
               {/* 44px touch-friendly top-right Mute & Play/Pause controls */}
               <div
-                className={`absolute top-2.5 right-2.5 z-30 flex flex-col gap-1.5 transition-opacity duration-200 ${
-                  isActive ? 'opacity-100' : 'opacity-75 group-hover:opacity-100'
+                className={`absolute top-2.5 right-2.5 z-30 flex flex-col gap-1 transition-opacity duration-200 ${
+                  isActive ? 'opacity-100' : 'opacity-80 group-hover:opacity-100'
                 }`}
               >
                 <button
                   type="button"
                   aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+                  title={isMuted ? 'Enable sound' : 'Mute sound'}
                   onClick={toggleMute}
                   className="w-11 h-11 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
                 >
-                  <span className="w-8 h-8 rounded-full bg-stone-950/70 hover:bg-stone-950/90 backdrop-blur-md text-white border border-white/20 flex items-center justify-center shadow-md">
+                  <span
+                    className={`w-8 h-8 rounded-full backdrop-blur-md border flex items-center justify-center shadow-md transition-colors ${
+                      isMuted
+                        ? 'bg-[#2E1F15]/75 hover:bg-[#2E1F15] text-white border-white/25'
+                        : 'bg-[#C68A3C] hover:bg-[#B2772D] text-white border-amber-200/50'
+                    }`}
+                  >
                     {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                   </span>
                 </button>
                 <button
                   type="button"
                   aria-label={shouldPlay ? 'Pause video' : 'Play video'}
+                  title={shouldPlay ? 'Pause video' : 'Play video'}
                   onClick={togglePlay}
                   className="w-11 h-11 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
                 >
-                  <span className="w-8 h-8 rounded-full bg-stone-950/70 hover:bg-stone-950/90 backdrop-blur-md text-white border border-white/20 flex items-center justify-center shadow-md">
+                  <span className="w-8 h-8 rounded-full bg-[#2E1F15]/75 hover:bg-[#2E1F15] backdrop-blur-md text-white border border-white/25 flex items-center justify-center shadow-md transition-colors">
                     {shouldPlay ? (
                       <Pause className="w-3.5 h-3.5 fill-current" />
                     ) : (
-                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                     )}
                   </span>
                 </button>
               </div>
+              {isActive && !shouldPlay && (
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                  <span className="w-12 h-12 rounded-full bg-[#2E1F15]/75 backdrop-blur-md text-white border border-white/30 flex items-center justify-center shadow-xl">
+                    <Play className="w-5 h-5 fill-current ml-0.5" />
+                  </span>
+                </div>
+              )}
             </>
           )
         )}
@@ -302,25 +326,23 @@ export function CommunityShowcaseCard({
               </div>
             </div>
 
-            {isActive ? (
-              <div onClick={(e) => e.stopPropagation()}>
-                <QuickAddButton
-                  product={review.product}
-                  disabled={previewOnly || review.product.isAvailable === false}
-                  label={
-                    review.product.variants && review.product.variants.length > 0
-                      ? 'Select option'
-                      : 'Add to cart'
-                  }
-                  showIcon={false}
-                  className="w-full py-2.5 rounded-full text-xs font-semibold tracking-wide transition-all border active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed bg-[#2E1F15] text-[#FDFCFB] border-[#2E1F15] hover:bg-[#4A3222]"
-                />
-              </div>
-            ) : (
-              <div className="py-2 text-center text-[11px] font-semibold text-[#5C3A21]/75 tracking-wide border border-stone-200/80 rounded-full bg-white/70">
-                Tap to focus &amp; shop
-              </div>
-            )}
+            <div onClick={(e) => e.stopPropagation()}>
+              <QuickAddButton
+                product={review.product}
+                disabled={previewOnly || review.product.isAvailable === false}
+                label={
+                  review.product.variants && review.product.variants.length > 0
+                    ? 'Select option'
+                    : 'Add to cart'
+                }
+                showIcon={false}
+                className={`w-full py-2.5 rounded-full text-xs font-semibold tracking-wide transition-all border active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
+                  isActive
+                    ? 'bg-[#2E1F15] text-[#FDFCFB] border-[#2E1F15] hover:bg-[#4A3222] shadow-xs'
+                    : 'bg-white text-[#2E1F15] border-[#2E1F15]/30 hover:bg-[#2E1F15] hover:text-[#FDFCFB] hover:border-[#2E1F15]'
+                }`}
+              />
+            </div>
           </>
         ) : (
           <div className="space-y-2.5 flex flex-col justify-between flex-1">
