@@ -302,14 +302,14 @@ export function ShopClient({
                     <Heart className={`w-4 h-4 ${saved ? 'fill-current' : ''}`} />
                   </button>
 
-                  <Link href={`/products/${product.slug}`} prefetch={index < 8} className="cursor-pointer block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-4">
-                    <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-stone-100 mb-4 shadow-sm group-hover:shadow-lg transition-shadow duration-300 border border-stone-200/70">
+                  <Link href={`/products/${product.slug}`} prefetch={index < 8} className="cursor-pointer block rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C] focus-visible:ring-offset-4">
+                    <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] bg-[#FBF7F1] p-2 mb-3.5 shadow-[var(--lm-shadow-soft)] group-hover:shadow-lg transition-shadow duration-300 border border-stone-200/75">
                       {imgSrc && (
                         <Image
                           src={imgSrc}
                           fill
                           quality={75}
-                          className="object-cover transition-transform duration-500 group-hover:scale-105"
+                          className="object-contain p-1 transition-transform duration-500 group-hover:scale-[1.03]"
                           alt={product.name}
                           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                           priority={index < 4}
@@ -346,7 +346,7 @@ export function ShopClient({
                       <div className="flex items-center gap-3">
                         <span className="font-bold text-stone-900">{formatPrice(displayPrice)}</span>
                         {product.originalPrice && product.originalPrice > displayPrice && (
-                          <span className="text-xs text-stone-400 line-through">
+                          <span className="text-xs text-[#6E5644] line-through font-medium">
                             {formatPrice(product.originalPrice)}
                           </span>
                         )}

@@ -118,3 +118,17 @@
   - Updated all project readiness & deployment docs (`TEST_REPORT.md`, `AUDIT_REPORT.md`, `SECURITY_REPORT.md`, `PERFORMANCE_REPORT.md`, `PRODUCTION_CHECKLIST.md`, `DEPLOYMENT_GUIDE.md`).
 
 ---
+
+## Homepage Visual Polish, Editorial Hero Slider, Focus Community Carousel & Admin Configurability (`2026-12-25`)
+- **Status**: Complete & Verified Locally (Not Pushed to Remote/Production)
+- **Root Causes Identified & Fixed**:
+  1. **Double Vertical Padding Void (`~192px` above New Arrivals)**: `ProductGrid` (`app/page.tsx`) applied `py-24` (`96px` top + `96px` bottom) on adjacent `#FDFCFB` sections (`Featured Products` -> `New Arrivals`). Switched sections to single-side spacing tokens (`--space-section: clamp(44px, 5vw, 80px)`, `--space-heading`, `--space-card` in `app/globals.css`).
+  2. **Cropped Bottle Typography**: `ProductGrid`, `ShopClient`, `CategoryPage`, `Nanoplastia 3-Step`, and `Heritage` used `object-cover` over packaging photography containing top/bottom typography (`"NANO BOTOX BIOTIN+KERATIN"`). Switched cards/heritage frames to `aspect-[4/5]` with `object-contain` on `#FBF7F1` mat, and improved struck price contrast to `#6E5644` (`>= 4.5:1`).
+  3. **Scrolled-Past Blank Voids (`opacity: 0`) & `.content-auto` Off-Screen Clip**: Replaced `IntersectionObserver` `opacity: 0` hiding in `components/AnimateIn.tsx` and removed `content-visibility: auto` on footer-adjacent bands (`banners`, `concierge`, `brandValues`) so full-page screenshots and anchor jumps render every band cleanly.
+  4. **Editorial Hero Carousel (`components/HeroSlider.tsx`)**: Converted to BOJ-inspired controlled editorial slider supporting image/video slides (`mediaType`, `videoUrl`, `posterUrl`), `theme: 'dark' | 'light'`, `eyebrow`, `mediaPosition: 'left' | 'right'`, secondary CTA, optional `startsAt`/`endsAt` schedule, visible `48px` Prev/Next buttons, amber dash pagination, swipe/keyboard navigation, hover/focus pause, and reduced-motion safety.
+  5. **Interactive Focus Community Carousel (`components/CommunitySlider.tsx`)**: Enabled permanent left/right arrow controls regardless of item count, click-to-center + smooth transform-only expansion (`scale-100` vs `scale-[0.9] opacity-80`), fixed-height bottom product info bar eliminating clipping, desktop drag-to-scroll, keyboard `←`/`→`, edge mask fade, `44px` top-right Mute/Play controls, and single active video playback (`IntersectionObserver` + `visibilitychange` + `prefers-reduced-motion`).
+  6. **Announcement Marquee & Header/Widget Layering**: Added `.lm-marquee-mask`, hover pause, `scroll-padding-top`, `Footer` bottom safe padding, compact mobile WhatsApp trigger, and disciplined `z-index` layering.
+  7. **Admin Configurability (`prisma/schema.prisma`, `lib/homepage-sections.ts`, `app/admin/homepage/page.tsx`, `app/admin/actions.ts`)**: Added `heroAutoplayMs` + `sectionsConfig` (`20261225_homepage_config_polish`) enabling zero-redeploy slide scheduling, theme/media/layout controls, and section ordering/visibility/copy overrides with immediate cache revalidation.
+- **Verification**: `typecheck`, `lint`, `test:unit` (4 suites incl. `filterActiveHeroSlides` & `normalizeHomepageSections`), `build` (`159M` / `148,846,143` bytes), `seed`, `test:smoke`, `test:auth-flow`, `test:e2e`, `test:prod` (2,000+ scale check), `test:video` (5-viewport `1440`..`360` zero overflow / zero broken images), and full-page screenshot audit: ALL PASS.
+
+---

@@ -3,12 +3,18 @@
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Loader2, Plus, X, MoveUp, MoveDown, Save, Megaphone, Monitor, Image as ImageIcon, Video, ArrowRight } from 'lucide-react';
+import { Loader2, Plus, X, MoveUp, MoveDown, Save, Megaphone, Monitor, Image as ImageIcon, Video, ArrowRight, Layers, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { getHomepageContent, updateHomepageContent } from '../actions';
 import { ImageUpload } from '@/components/admin/ImageUpload';
 import { VideoUpload } from '@/components/admin/VideoUpload';
 import { ProductSearchPicker } from '@/components/admin/ProductSearchPicker';
+import {
+    DEFAULT_HOMEPAGE_SECTIONS,
+    normalizeHomepageSections,
+    type HeroSlideConfig,
+    type HomepageSectionConfig,
+} from '@/lib/homepage-sections';
 
 const RichTextEditor = dynamic(
     () => import('@/components/RichTextEditor').then((mod) => mod.RichTextEditor),
@@ -18,15 +24,7 @@ const RichTextEditor = dynamic(
     }
 );
 
-interface HeroSlide {
-    image: string;
-    mobileImage?: string;
-    title: string;
-    subtitle: string;
-    link: string;
-    buttonText: string;
-    layout?: 'showcase' | 'banner';
-}
+type HeroSlide = HeroSlideConfig;
 
 interface Banner {
     image: string;
@@ -46,6 +44,8 @@ export default function HomepageManager() {
     const [saving, setSaving] = useState(false);
 
     const [heroSlides, setHeroSlides] = useState<HeroSlide[]>([]);
+    const [heroAutoplayMs, setHeroAutoplayMs] = useState<number>(6500);
+    const [sectionsConfig, setSectionsConfig] = useState<HomepageSectionConfig[]>(DEFAULT_HOMEPAGE_SECTIONS);
     const [banners, setBanners] = useState<Banner[]>([]);
     const [promotionalImages, setPromotionalImages] = useState<string[]>([]);
     const [communityReviews, setCommunityReviews] = useState<CommunityReview[]>([]);
@@ -65,6 +65,8 @@ export default function HomepageManager() {
             const data = await getHomepageContent();
             if (data) {
                 setHeroSlides((data.heroSlides as unknown as HeroSlide[]) || []);
+                setHeroAutoplayMs(typeof (data as any).heroAutoplayMs === 'number' ? (data as any).heroAutoplayMs : 6500);
+                setSectionsConfig(normalizeHomepageSections((data as any).sectionsConfig));
                 setBanners((data.banners as unknown as Banner[]) || []);
                 setPromotionalImages((data.promotionalImages as string[]) || []);
                 setCommunityReviews((data as any).communityReviews || []);
@@ -96,6 +98,8 @@ export default function HomepageManager() {
         setSaving(true);
         const res = await updateHomepageContent({
             heroSlides,
+            heroAutoplayMs,
+            sectionsConfig: sectionsConfig.map((s, idx) => ({ ...s, sortOrder: idx })),
             banners,
             promotionalImages,
             noticeBarText: noticeBar.text,
@@ -117,7 +121,30 @@ export default function HomepageManager() {
     };
 
     // Hero Slide Helpers
-    const addHero = () => setHeroSlides([...heroSlides, { image: '', mobileImage: '', title: '', subtitle: '', link: '', buttonText: 'Shop Now' }]);
+    const addHero = () =>
+        setHeroSlides([
+            ...heroSlides,
+            {
+                image: '',
+                mobileImage: '',
+                mediaType: 'image',
+                videoUrl: '',
+                posterUrl: '',
+                eyebrow: 'Korean Nano Botox • Official Nepal Store',
+                title: '',
+                subtitle: '',
+                link: '/shop',
+                buttonText: 'Shop Now',
+                secondaryLabel: '',
+                secondaryHref: '',
+                theme: 'dark',
+                mediaPosition: 'right',
+                layout: 'showcase',
+                isActive: true,
+                startsAt: null,
+                endsAt: null,
+            },
+        ]);
     const removeHero = (i: number) => setHeroSlides(heroSlides.filter((_, idx) => idx !== i));
     const updateHero = (i: number, fields: Partial<HeroSlide>) => {
         const next = [...heroSlides];
@@ -130,6 +157,19 @@ export default function HomepageManager() {
         if (target < 0 || target >= next.length) return;
         [next[i], next[target]] = [next[target], next[i]];
         setHeroSlides(next);
+    };
+
+    const moveSection = (i: number, dir: 'up' | 'down') => {
+        const target = dir === 'up' ? i - 1 : i + 1;
+        if (target < 0 || target >= sectionsConfig.length) return;
+        const next = [...sectionsConfig];
+        [next[i], next[target]] = [next[target], next[i]];
+        setSectionsConfig(next.map((s, idx) => ({ ...s, sortOrder: idx })));
+    };
+    const updateSection = (i: number, fields: Partial<HomepageSectionConfig>) => {
+        const next = [...sectionsConfig];
+        next[i] = { ...next[i], ...fields };
+        setSectionsConfig(next);
     };
 
     // Banner Helpers
@@ -203,17 +243,32 @@ export default function HomepageManager() {
 
             {/* Hero Slides */}
             <section className="space-y-4">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap justify-between items-center gap-4">
                     <h2 className="text-xl font-serif font-bold text-stone-900 flex items-center gap-2">
                         <Monitor className="text-stone-400 w-5 h-5" />
                         Hero Carousel
                     </h2>
-                    <button
-                        onClick={addHero}
-                        className="text-amber-700 font-bold text-sm bg-amber-50 px-3 py-1.5 rounded-lg hover:bg-amber-100 transition-colors"
-                    >
-                        + Add Slide
-                    </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <label className="flex items-center gap-2 text-xs font-bold text-stone-600 bg-white border border-stone-200 rounded-xl px-3 py-1.5">
+                            <span>Autoplay (ms):</span>
+                            <input
+                                type="number"
+                                min={0}
+                                max={20000}
+                                step={500}
+                                value={heroAutoplayMs}
+                                onChange={(e) => setHeroAutoplayMs(Number(e.target.value) || 0)}
+                                className="w-20 px-2 py-0.5 border border-stone-200 rounded text-xs font-mono"
+                            />
+                        </label>
+                        <button
+                            type="button"
+                            onClick={addHero}
+                            className="text-amber-700 font-bold text-sm bg-amber-50 px-3 py-1.5 rounded-lg hover:bg-amber-100 transition-colors"
+                        >
+                            + Add Slide
+                        </button>
+                    </div>
                 </div>
 
                 <div className="bg-amber-50/50 border-2 border-amber-200/50 border-dashed rounded-2xl p-6 relative">
@@ -222,13 +277,18 @@ export default function HomepageManager() {
                     <ImageUpload 
                         images={[]}
                         onChange={(urls) => {
-                            const newSlides = urls.map(url => ({
+                            const newSlides: HeroSlide[] = urls.map(url => ({
                                 image: url,
                                 mobileImage: '',
+                                mediaType: 'image',
+                                theme: 'dark',
+                                mediaPosition: 'right',
+                                layout: 'showcase',
+                                isActive: true,
                                 title: '',
                                 subtitle: '',
-                                link: '',
-                                buttonText: ''
+                                link: '/shop',
+                                buttonText: 'Shop Now'
                             }));
                             setHeroSlides((prev) => [...prev, ...newSlides]);
                         }}
@@ -239,24 +299,87 @@ export default function HomepageManager() {
                 <div className="grid grid-cols-1 gap-6">
                     {heroSlides.map((slide, i) => (
                         <div key={i} className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm relative group">
-                            <div className="absolute top-4 right-4 flex gap-2">
-                                <button onClick={() => moveHero(i, 'up')} className="p-1.5 text-stone-400 hover:text-stone-900"><MoveUp className="w-4 h-4" /></button>
-                                <button onClick={() => moveHero(i, 'down')} className="p-1.5 text-stone-400 hover:text-stone-900"><MoveDown className="w-4 h-4" /></button>
-                                <button onClick={() => removeHero(i)} className="p-1.5 text-stone-400 hover:text-red-500"><X className="w-4 h-4" /></button>
+                            <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-stone-100">
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs font-bold uppercase tracking-widest text-stone-400">
+                                        Slide #{i + 1}
+                                    </span>
+                                    <label className="inline-flex items-center gap-2 text-xs font-bold text-stone-700 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={slide.isActive !== false}
+                                            onChange={(e) => updateHero(i, { isActive: e.target.checked })}
+                                            className="rounded border-stone-300 text-amber-600 focus:ring-amber-500"
+                                        />
+                                        Active on Homepage
+                                    </label>
+                                </div>
+                                <div className="flex gap-2">
+                                    <button type="button" aria-label="Move slide up" onClick={() => moveHero(i, 'up')} className="p-1.5 text-stone-400 hover:text-stone-900"><MoveUp className="w-4 h-4" /></button>
+                                    <button type="button" aria-label="Move slide down" onClick={() => moveHero(i, 'down')} className="p-1.5 text-stone-400 hover:text-stone-900"><MoveDown className="w-4 h-4" /></button>
+                                    <button type="button" aria-label="Remove slide" onClick={() => removeHero(i)} className="p-1.5 text-stone-400 hover:text-red-500"><X className="w-4 h-4" /></button>
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                 <div className="space-y-4">
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Media Type</label>
+                                            <select
+                                                className="w-full p-2 border rounded-lg text-sm bg-white"
+                                                value={slide.mediaType || 'image'}
+                                                onChange={(e) => updateHero(i, { mediaType: e.target.value as 'image' | 'video' })}
+                                            >
+                                                <option value="image">Image</option>
+                                                <option value="video">Video (Desktop Loop + Mobile Poster)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Slide Theme</label>
+                                            <select
+                                                className="w-full p-2 border rounded-lg text-sm bg-white"
+                                                value={slide.theme || 'dark'}
+                                                onChange={(e) => updateHero(i, { theme: e.target.value as 'dark' | 'light' })}
+                                            >
+                                                <option value="dark">Espresso Dark (#2E1F15)</option>
+                                                <option value="light">Warm Cream (#FBF7F1)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    {slide.mediaType === 'video' && (
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-2">Hero Video (MP4 / WebM)</label>
+                                            <VideoUpload
+                                                videoUrl={slide.videoUrl || ''}
+                                                context="videos"
+                                                onChange={(url) => updateHero(i, { videoUrl: url })}
+                                            />
+                                        </div>
+                                    )}
+
                                     <div>
-                                        <label className="block text-xs font-bold text-stone-400 uppercase mb-2">Desktop Image (16:9)</label>
+                                        <label className="block text-xs font-bold text-stone-400 uppercase mb-2">
+                                            {slide.mediaType === 'video' ? 'Poster / Desktop Fallback Image' : 'Desktop Image'}
+                                        </label>
                                         <ImageUpload images={slide.image ? [slide.image] : []} onChange={urls => updateHero(i, { image: urls[0] || '' })} maxImages={1} />
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-bold text-stone-400 uppercase mb-2">Mobile Image (16:9, optional)</label>
+                                        <label className="block text-xs font-bold text-stone-400 uppercase mb-2">Mobile Image (optional)</label>
                                         <ImageUpload images={slide.mobileImage ? [slide.mobileImage] : []} onChange={urls => updateHero(i, { mobileImage: urls[0] || '' })} maxImages={1} />
                                     </div>
                                 </div>
                                 <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Eyebrow Pill (optional)</label>
+                                        <input
+                                            className="w-full p-2 border rounded-lg text-xs"
+                                            placeholder="Korean Nano Botox • Official Nepal Store"
+                                            value={slide.eyebrow || ''}
+                                            onChange={e => updateHero(i, { eyebrow: e.target.value })}
+                                        />
+                                    </div>
                                     <div>
                                         <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Title</label>
                                         <input className="w-full p-2 border rounded-lg text-lg font-serif" value={slide.title} onChange={e => updateHero(i, { title: e.target.value })} />
@@ -265,7 +388,7 @@ export default function HomepageManager() {
                                         <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Subtitle</label>
                                         <textarea className="w-full p-2 border rounded-lg text-sm" rows={2} value={slide.subtitle} onChange={e => updateHero(i, { subtitle: e.target.value })} />
                                     </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
                                             <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Hero Layout</label>
                                             <select
@@ -273,17 +396,58 @@ export default function HomepageManager() {
                                                 value={slide.layout || 'showcase'}
                                                 onChange={e => updateHero(i, { layout: e.target.value as 'showcase' | 'banner' })}
                                             >
-                                                <option value="showcase">Centered Showcase (Best for Product Photos)</option>
+                                                <option value="showcase">Editorial 2-Column (Best for Bottles)</option>
                                                 <option value="banner">Full-Bleed Landscape Banner (16:9)</option>
                                             </select>
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Button Text</label>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Media Side</label>
+                                            <select
+                                                className="w-full p-2 border rounded-lg text-sm bg-white"
+                                                value={slide.mediaPosition || 'right'}
+                                                onChange={e => updateHero(i, { mediaPosition: e.target.value as 'left' | 'right' })}
+                                            >
+                                                <option value="right">Media Right</option>
+                                                <option value="left">Media Left</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Primary CTA Label</label>
                                             <input className="w-full p-2 border rounded-lg text-sm" value={slide.buttonText} onChange={e => updateHero(i, { buttonText: e.target.value })} />
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Link URL</label>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Primary CTA Link</label>
                                             <input className="w-full p-2 border rounded-lg text-sm" value={slide.link} onChange={e => updateHero(i, { link: e.target.value })} placeholder="/shop" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Secondary Label (optional)</label>
+                                            <input className="w-full p-2 border rounded-lg text-sm" value={slide.secondaryLabel || ''} onChange={e => updateHero(i, { secondaryLabel: e.target.value })} placeholder="Our Heritage" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Secondary Link (optional)</label>
+                                            <input className="w-full p-2 border rounded-lg text-sm" value={slide.secondaryHref || ''} onChange={e => updateHero(i, { secondaryHref: e.target.value })} placeholder="/about" />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Schedule Start (optional)</label>
+                                            <input
+                                                type="datetime-local"
+                                                className="w-full p-2 border rounded-lg text-xs"
+                                                value={slide.startsAt ? slide.startsAt.slice(0, 16) : ''}
+                                                onChange={(e) => updateHero(i, { startsAt: e.target.value ? new Date(e.target.value).toISOString() : null })}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Schedule End (optional)</label>
+                                            <input
+                                                type="datetime-local"
+                                                className="w-full p-2 border rounded-lg text-xs"
+                                                value={slide.endsAt ? slide.endsAt.slice(0, 16) : ''}
+                                                onChange={(e) => updateHero(i, { endsAt: e.target.value ? new Date(e.target.value).toISOString() : null })}
+                                            />
                                         </div>
                                     </div>
                                 </div>
@@ -293,6 +457,71 @@ export default function HomepageManager() {
                     {heroSlides.length === 0 && <div className="p-12 text-center border-2 border-dashed rounded-2xl text-stone-400">No slides added. Click Add Slide to begin.</div>}
                 </div>
             </section>
+
+            {/* Homepage Sections Visibility, Order & Copy Overrides */}
+            <Card title="Homepage Sections & Ordering" icon={<Layers className="text-amber-600" />}>
+                <p className="text-xs text-stone-500 -mt-3 mb-5">
+                    Reorder sections on the homepage, toggle visibility, or customize section titles without touching code. Blank copy uses localization defaults.
+                </p>
+                <div className="space-y-3">
+                    {sectionsConfig.map((sec, idx) => (
+                        <div key={sec.key} className="rounded-xl border border-stone-200 bg-stone-50/50 p-4 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs font-mono font-bold text-stone-400 w-5">#{idx + 1}</span>
+                                    <span className="font-bold text-sm text-stone-900">{sec.label}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => updateSection(idx, { isVisible: !sec.isVisible })}
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                                            sec.isVisible
+                                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                : 'bg-stone-100 text-stone-500 border-stone-200'
+                                        }`}
+                                    >
+                                        {sec.isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                        {sec.isVisible ? 'Visible' : 'Hidden'}
+                                    </button>
+                                    <button type="button" aria-label={`Move ${sec.label} up`} disabled={idx === 0} onClick={() => moveSection(idx, 'up')} className="p-1.5 rounded border border-stone-200 bg-white text-stone-600 hover:text-stone-900 disabled:opacity-30"><MoveUp className="w-3.5 h-3.5" /></button>
+                                    <button type="button" aria-label={`Move ${sec.label} down`} disabled={idx === sectionsConfig.length - 1} onClick={() => moveSection(idx, 'down')} className="p-1.5 rounded border border-stone-200 bg-white text-stone-600 hover:text-stone-900 disabled:opacity-30"><MoveDown className="w-3.5 h-3.5" /></button>
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                <input
+                                    type="text"
+                                    placeholder="Custom Heading (optional)"
+                                    value={sec.heading || ''}
+                                    onChange={(e) => updateSection(idx, { heading: e.target.value })}
+                                    className="px-3 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="Custom Subheading (optional)"
+                                    value={sec.subheading || ''}
+                                    onChange={(e) => updateSection(idx, { subheading: e.target.value })}
+                                    className="px-3 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="CTA Label (optional)"
+                                    value={sec.ctaLabel || ''}
+                                    onChange={(e) => updateSection(idx, { ctaLabel: e.target.value })}
+                                    className="px-3 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="CTA URL e.g. /shop"
+                                    value={sec.ctaHref || ''}
+                                    onChange={(e) => updateSection(idx, { ctaHref: e.target.value })}
+                                    className="px-3 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
+                                />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </Card>
 
             {/* Side Banners */}
             <section className="space-y-4">

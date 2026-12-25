@@ -419,11 +419,38 @@ async function run() {
 
         if (route === '/' && ['desktop-1440', 'tablet-768', 'mobile-390'].includes(vp.name)) {
           await page.screenshot({ path: path.join(SCREENSHOT_DIR, `home-${vp.name}.png`), fullPage: false });
-          const sec = page.locator('section').filter({ has: page.locator('button[aria-label="Scroll left"], button[aria-label="Previous videos"], h2:has-text("Real")') }).last();
+          if (vp.name === 'desktop-1440') {
+            // Verify Hero interactive next slide + Community click-to-center & arrow controls
+            const heroNext = page.getByRole('button', { name: 'Next slide' });
+            if (await heroNext.isVisible().catch(() => false)) {
+              await heroNext.click();
+              await page.waitForTimeout(350);
+              await page.getByRole('button', { name: 'Previous slide' }).click();
+              await page.waitForTimeout(350);
+            }
+            const newArrivalsEl = page.locator('#new-arrivals');
+            if (await newArrivalsEl.isVisible().catch(() => false)) {
+              await newArrivalsEl.scrollIntoViewIfNeeded();
+              await page.waitForTimeout(450);
+              await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'new-arrivals-1440.png') });
+            }
+            await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'home-full-1440.png'), fullPage: true });
+          }
+          const sec = page.locator('#community-showcase');
           if (await sec.isVisible().catch(() => false)) {
             await sec.scrollIntoViewIfNeeded();
             await page.waitForTimeout(700);
             await sec.screenshot({ path: path.join(SCREENSHOT_DIR, `community-${vp.name}.png`) });
+            if (vp.name === 'desktop-1440') {
+              const prevBtn = sec.getByRole('button', { name: 'Previous community story' });
+              const nextBtn = sec.getByRole('button', { name: 'Next community story' });
+              if (await nextBtn.isVisible().catch(() => false)) {
+                await nextBtn.click();
+                await page.waitForTimeout(350);
+                await prevBtn.click();
+                await page.waitForTimeout(350);
+              }
+            }
           }
         }
       }

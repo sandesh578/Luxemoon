@@ -11,7 +11,14 @@ import { getSiteConfig } from '@/lib/settings-server';
 import { isDiscountActive } from '@/lib/settings';
 import { optimizeImage } from '@/lib/image';
 import { sanitizeAdminHtml } from '@/lib/sanitize-admin-html';
+import { sanitizeExternalHref } from '@/lib/security';
 import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
+import {
+  filterActiveHeroSlides,
+  normalizeHomepageSections,
+  type HeroSlideConfig,
+  type HomepageSectionConfig,
+} from '@/lib/homepage-sections';
 
 // ─── ISR: statically generate this page and revalidate every 5 minutes ───────
 // Removing the cookies() read (getLocaleServer) was the critical change —
@@ -48,13 +55,19 @@ const CommunitySlider = dynamic(() => import('@/components/CommunitySlider').the
 const QuickAddButton = dynamic(() => import('@/components/QuickAddButton').then((mod) => mod.QuickAddButton));
 
 // ─── Default slide used when hero DB query fails or returns empty ─────────────
-const DEFAULT_HERO_SLIDE = {
+const DEFAULT_HERO_SLIDE: HeroSlideConfig = {
   image: '/products/combo.png',
+  eyebrow: 'Korean Nano Botox • Official Nepal Store',
   title: 'Nano Botox 4-in-1',
   subtitle:
     'Shampoo + Hair Mask + Hair Serum. Build stronger, smoother, shinier hair with Cash on Delivery & WhatsApp orders across Nepal.',
   link: '/shop',
   buttonText: 'SHOP 3-STEP ROUTINE',
+  theme: 'dark',
+  mediaType: 'image',
+  mediaPosition: 'right',
+  layout: 'showcase',
+  isActive: true,
 };
 
 // ─── FAST PATH: Only hero slides — single tiny select, ~50ms on warm cache ───
@@ -65,14 +78,17 @@ const getCachedHeroSlides = unstable_cache(
     try {
       const content = await prisma.homepageContent.findUnique({
         where: { id: 1 },
-        select: { heroSlides: true },
+        select: { heroSlides: true, heroAutoplayMs: true },
       });
-      return (content?.heroSlides as any[]) ?? [];
+      return {
+        slides: filterActiveHeroSlides(content?.heroSlides),
+        autoplayMs: typeof content?.heroAutoplayMs === 'number' ? content.heroAutoplayMs : 6500,
+      };
     } catch {
-      return [];
+      return { slides: [] as HeroSlideConfig[], autoplayMs: 6500 };
     }
   },
-  ['home-hero-slides-v1'],
+  ['home-hero-slides-v2'],
   { tags: ['homepage-content'], revalidate: 300 }
 );
 
@@ -255,6 +271,7 @@ const getCachedHomepageData = unstable_cache(
       communityReviews: fullCommunityReviews,
       communityTitle: (content as { communityTitle?: string | null } | null)?.communityTitle ?? null,
       communitySubtitle: (content as { communitySubtitle?: string | null } | null)?.communitySubtitle ?? null,
+      sectionsConfig: normalizeHomepageSections((content as { sectionsConfig?: unknown } | null)?.sectionsConfig),
       currencyCode: config.currencyCode,
       storeName: config.storeName,
       whatsappNumber: config.whatsappNumber,
@@ -324,6 +341,7 @@ async function HomeContent({ locale }: { locale: Locale }) {
     communityReviews,
     communityTitle,
     communitySubtitle,
+    sectionsConfig,
     currencyCode: cachedCurrencyCode,
     storeName,
     whatsappNumber,
@@ -344,233 +362,253 @@ async function HomeContent({ locale }: { locale: Locale }) {
     })
   );
 
-  return (
-    <>
-      {/* 2. Best Sellers — priorityCount=2 preloads first 2 images (above fold) */}
-      {bestSellers.length > 0 && (
-        <ProductGrid
-          title={t('home.bestTitle')}
-          subtitle={t('home.bestSubtitle')}
-          products={bestSellers}
-          href="/shop?filter=bestsellers"
-          viewAllLabel={t('home.viewAll')}
-          offerLabel={t('home.offer')}
-          newLabel={t('home.newBadge')}
-          currencyCode={currencyCode}
-          priorityCount={2}
-        />
-      )}
+  const renderSection = (section: HomepageSectionConfig) => {
+    if (!section.isVisible) return null;
 
-      {/* 3. Trust Bar */}
-      <div className="bg-stone-900 overflow-hidden py-3.5 md:py-4 border-y border-stone-800">
-        <div className="max-w-7xl mx-auto px-4 flex flex-wrap justify-center md:justify-between items-center gap-6 md:gap-4">
-          <TrustItem icon={<Star className="w-4 h-4 text-amber-500" />} text={t('home.trustPremiumFormula')} />
-          <TrustItem icon={<Truck className="w-4 h-4 text-amber-500" />} text={`Cash on Delivery • ${estimatedDeliveryInside} Valley`} />
-          <TrustItem icon={<MessageCircle className="w-4 h-4 text-[#25D366]" />} text="Instant WhatsApp Ordering" />
-          <TrustItem icon={<ShieldCheck className="w-4 h-4 text-amber-500" />} text={t('home.trustAuthentic')} />
-        </div>
-      </div>
+    switch (section.key) {
+      case 'bestSellers':
+        if (!bestSellers.length) return null;
+        return (
+          <ProductGrid
+            key="bestSellers"
+            id="best-sellers"
+            title={section.heading || t('home.bestTitle')}
+            subtitle={section.subheading || t('home.bestSubtitle')}
+            products={bestSellers}
+            href={section.ctaHref || '/shop?filter=bestsellers'}
+            viewAllLabel={section.ctaLabel || t('home.viewAll')}
+            offerLabel={t('home.offer')}
+            newLabel={t('home.newBadge')}
+            currencyCode={currencyCode}
+            priorityCount={2}
+          />
+        );
 
-      {/* 4. Brand Philosophy / Heritage */}
-      <AnimateIn>
-        <section className="py-16 md:py-20 lg:py-24 px-4 bg-white relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-amber-50 rounded-full blur-3xl -mr-48 -mt-48 opacity-40" />
-          <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16 items-center rounded-3xl border border-stone-200/70 bg-white/80 p-6 md:p-10 shadow-sm">
-              <div className="relative aspect-[4/5] rounded-2xl overflow-hidden shadow-lg bg-stone-100 border border-stone-200/70">
-              <Image
-                src={optimizeImage(
-                  (((content?.promotionalImages as string[]) || [])[0]) ||
-                  'https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?q=80&w=1974&auto=format&fit=crop'
-                )}
-                className="object-cover"
-                alt="Brand Story"
-                fill
-                quality={75}
-                sizes="(max-width: 768px) 100vw, 50vw"
-                loading="lazy"
-              />
-            </div>
-            <div className="space-y-6 md:space-y-8">
-              <div className="space-y-4">
-                <span className="text-amber-600 font-semibold tracking-[0.2em] text-xs uppercase">
-                  {(content as any)?.heritageSubtitle || t('home.heritageLabel')}
-                </span>
-                <h2 className="text-2xl md:text-3xl lg:text-4xl font-semibold text-stone-900 leading-tight tracking-tight whitespace-pre-line">
-                  {(content as any)?.heritageTitle || (
-                    <>
-                      {t('home.heritageTitleLine1')} <br />
-                      <span className="italic text-amber-700">{t('home.heritageTitleLine2')}</span>
-                    </>
-                  )}
-                </h2>
-                <div className="section-divider" />
-                {(content as any)?.heritageBody ? (
-                  <div
-                    className="prose prose-base md:prose-lg max-w-none text-stone-600 prose-headings:font-serif prose-headings:text-stone-900 prose-a:text-amber-600"
-                    dangerouslySetInnerHTML={{ __html: sanitizeAdminHtml((content as any).heritageBody) }}
-                  />
-                ) : (
-                  <p className="text-stone-600 leading-relaxed text-base md:text-lg whitespace-pre-line">
-                    {t('home.heritageBody')}
-                  </p>
-                )}
-              </div>
-              <Link
-                href="/about"
-                className="group inline-flex items-center gap-2 font-bold text-stone-900 border-b-2 border-amber-600 pb-1 hover:text-amber-700 transition-colors text-sm"
-              >
-                {t('home.readFullStory')}{' '}
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </Link>
+      case 'trustBar':
+        return (
+          <div key="trustBar" className="mt-6 md:mt-10 bg-[#2E1F15] overflow-hidden py-3.5 md:py-4 border-y border-stone-800">
+            <div className="lm-container flex flex-wrap justify-center md:justify-between items-center gap-4 md:gap-6">
+              <TrustItem icon={<Star className="w-4 h-4 text-[#C68A3C]" />} text={t('home.trustPremiumFormula')} />
+              <TrustItem icon={<Truck className="w-4 h-4 text-[#C68A3C]" />} text={`Cash on Delivery • ${estimatedDeliveryInside} Valley`} />
+              <TrustItem icon={<MessageCircle className="w-4 h-4 text-[#25D366]" />} text="Instant WhatsApp Ordering" />
+              <TrustItem icon={<ShieldCheck className="w-4 h-4 text-[#C68A3C]" />} text={t('home.trustAuthentic')} />
             </div>
           </div>
-        </section>
-      </AnimateIn>
+        );
 
-      {/* 5. Nanoplastia / 3-Step Routine (dark section) */}
-      {nanoplastiaProducts && nanoplastiaProducts.length > 0 && (
-        <section className="py-16 md:py-20 lg:py-24 px-4 bg-gradient-to-b from-stone-900 to-stone-800 border-y border-stone-700/70 text-[#F6EFE7]">
-          <div className="max-w-7xl mx-auto space-y-12 md:space-y-16">
-            <AnimateIn className="text-center space-y-4">
-              <span className="text-amber-500 font-semibold tracking-[0.2em] text-xs uppercase">
-                {t('home.nanoLabel')}
-              </span>
-              <h2 className="text-2xl md:text-3xl lg:text-4xl font-semibold tracking-tight">
-                {t('home.nanoTitle')}
-              </h2>
-              <p className="text-stone-400 max-w-lg mx-auto text-sm md:text-base">
-                {t('home.nanoSubtitle')}
-              </p>
-              <div className="section-divider mx-auto !bg-amber-600" />
-            </AnimateIn>
-            <StaggerContainer className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 md:gap-10">
-              {nanoplastiaProducts.map((p, i) => {
-                const derivedDiscount =
-                  p.discountPercent && p.discountPercent > 0 && isDiscountActive(p.discountStart, p.discountEnd)
-                    ? p.discountPercent
-                    : p.originalPrice && p.originalPrice > p.priceInside
-                    ? Math.max(1, Math.round(((p.originalPrice - p.priceInside) / p.originalPrice) * 100))
-                    : 0;
-
-                return (
-                  <StaggerItem key={p.id} staggerIndex={i} className="group flex flex-col items-center text-center">
-                    <Link
-                      prefetch={i < 4 ? true : undefined}
-                      href={`/products/${p.slug}`}
-                      className="w-full relative aspect-[3/4] rounded-2xl overflow-hidden bg-stone-800 mb-4 md:mb-6 shadow-xl block card-premium border border-stone-700/60"
-                    >
-                      {p.images && p.images[0] && (
-                        <Image
-                          src={optimizeImage(p.images[0])}
-                          className="object-cover group-hover:scale-105 transition-transform duration-700"
-                          alt={p.name}
-                          fill
-                          quality={75}
-                          sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, 33vw"
-                          loading="lazy"
-                        />
+      case 'heritage':
+        return (
+          <AnimateIn key="heritage">
+            <section id="heritage" className="lm-section-top pb-8 md:pb-12 bg-[#FDFCFB] relative overflow-hidden scroll-anchor">
+              <div className="lm-container grid grid-cols-1 md:grid-cols-12 gap-[clamp(24px,4vw,64px)] items-center">
+                <div className="md:col-span-5 lg:col-span-5">
+                  <div className="relative aspect-[4/5] rounded-[20px] overflow-hidden bg-[#FBF7F1] p-3 border border-stone-200/75 shadow-[var(--lm-shadow-soft)]">
+                    <Image
+                      src={optimizeImage(
+                        (((content?.promotionalImages as string[]) || [])[0]) ||
+                          '/products/mask.jpg'
                       )}
-                      {derivedDiscount > 0 && (
-                        <span className="absolute top-4 left-4 bg-amber-500 text-white text-[10px] font-bold px-3 py-1 rounded-full shadow-lg z-10">
-                          {derivedDiscount}% OFF
-                        </span>
+                      className="object-contain p-1"
+                      alt="Luxe Moon Brand Heritage"
+                      fill
+                      quality={75}
+                      sizes="(max-width: 768px) 100vw, 42vw"
+                      loading="lazy"
+                    />
+                  </div>
+                </div>
+                <div className="md:col-span-7 lg:col-span-7 space-y-5 md:space-y-6">
+                  <div className="space-y-3.5">
+                    <span className="text-[#A8611E] font-semibold tracking-[0.2em] text-xs uppercase block">
+                      {(content as any)?.heritageSubtitle || t('home.heritageLabel')}
+                    </span>
+                    <h2 className="text-2xl md:text-3xl lg:text-4xl font-serif font-semibold text-[#2E1F15] leading-tight tracking-tight whitespace-pre-line">
+                      {section.heading || (content as any)?.heritageTitle || (
+                        <>
+                          {t('home.heritageTitleLine1')} <br />
+                          <span className="italic text-amber-700">{t('home.heritageTitleLine2')}</span>
+                        </>
                       )}
-                      <span className="absolute top-4 right-4 bg-stone-950/75 backdrop-blur-md text-amber-200 border border-white/15 text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-widest z-10">
-                        Step {i + 1}
-                      </span>
-                      <div className="absolute inset-0 bg-gradient-to-t from-stone-900/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                    </Link>
-                    <h3 className="font-serif text-lg md:text-xl text-white mb-2 group-hover:text-amber-500 transition-colors">
-                      {p.name}
-                    </h3>
-                    <div className="flex items-center justify-center gap-3 mb-4 md:mb-6">
-                      <span className="font-bold text-amber-500 text-base md:text-lg">
-                        {formatPrice(p.priceInside)}
-                      </span>
-                      {p.originalPrice && p.originalPrice > p.priceInside && (
-                        <span className="text-stone-500 line-through text-sm">
-                          {formatPrice(p.originalPrice)}
-                        </span>
-                      )}
-                    </div>
-                    <div className="w-full max-w-xs transition-all duration-300 opacity-100 translate-y-0 lg:opacity-0 lg:-translate-y-4 pointer-events-auto lg:pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto">
-                      <QuickAddButton
-                        product={p}
-                        className="w-full py-3 bg-amber-600 text-white text-sm font-bold rounded-full flex items-center justify-center gap-2 hover:bg-amber-500 hover:scale-105 transition-all duration-300 shadow-lg shadow-amber-900/20 active:scale-[0.98]"
+                    </h2>
+                    <div className="section-divider" />
+                    {(content as any)?.heritageBody ? (
+                      <div
+                        className="prose prose-base max-w-none text-[#5C3A21]/90 prose-headings:font-serif prose-headings:text-[#2E1F15] prose-a:text-amber-700"
+                        dangerouslySetInnerHTML={{ __html: sanitizeAdminHtml((content as any).heritageBody) }}
                       />
-                    </div>
-                  </StaggerItem>
-                );
-              })}
-            </StaggerContainer>
-            <div className="text-center">
-              <Link
-                href="/shop"
-                className="inline-flex items-center gap-2 font-bold text-amber-500 border-b-2 border-amber-600/30 pb-1 hover:text-amber-400 transition-colors uppercase tracking-wider text-sm"
-              >
-                {t('home.shop3Step')} <ArrowRight className="w-4 h-4" />
-              </Link>
+                    ) : (
+                      <p className="text-[#5C3A21]/90 leading-relaxed text-base md:text-lg whitespace-pre-line">
+                        {t('home.heritageBody')}
+                      </p>
+                    )}
+                  </div>
+                  <Link
+                    href={section.ctaHref || '/about'}
+                    className="group inline-flex items-center gap-2 font-bold text-[#2E1F15] border-b-2 border-[#C68A3C] pb-1 hover:text-amber-700 transition-colors text-sm"
+                  >
+                    {section.ctaLabel || t('home.readFullStory')}{' '}
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </Link>
+                </div>
+              </div>
+            </section>
+          </AnimateIn>
+        );
+
+      case 'threeStep':
+        if (!nanoplastiaProducts || nanoplastiaProducts.length === 0) return null;
+        return (
+          <section
+            key="threeStep"
+            id="three-step-routine"
+            className="py-[clamp(40px,4.5vw,72px)] bg-gradient-to-b from-[#2E1F15] to-[#1F150E] border-y border-stone-800 text-[#F6EFE7] scroll-anchor"
+          >
+            <div className="lm-container space-y-[var(--space-heading)]">
+              <AnimateIn className="text-center space-y-3">
+                <span className="text-[#E6AD6E] font-semibold tracking-[0.2em] text-xs uppercase block">
+                  {t('home.nanoLabel')}
+                </span>
+                <h2 className="text-2xl md:text-3xl lg:text-4xl font-serif font-semibold tracking-tight text-white">
+                  {section.heading || t('home.nanoTitle')}
+                </h2>
+                <p className="text-stone-300 max-w-lg mx-auto text-sm md:text-base">
+                  {section.subheading || t('home.nanoSubtitle')}
+                </p>
+                <div className="section-divider mx-auto !bg-[#C68A3C]" />
+              </AnimateIn>
+              <StaggerContainer className="grid grid-cols-1 sm:grid-cols-3 gap-[var(--space-card)] md:gap-6">
+                {nanoplastiaProducts.map((p, i) => {
+                  const derivedDiscount =
+                    p.discountPercent && p.discountPercent > 0 && isDiscountActive(p.discountStart, p.discountEnd)
+                      ? p.discountPercent
+                      : p.originalPrice && p.originalPrice > p.priceInside
+                      ? Math.max(1, Math.round(((p.originalPrice - p.priceInside) / p.originalPrice) * 100))
+                      : 0;
+
+                  return (
+                    <StaggerItem key={p.id} staggerIndex={i} className="group flex flex-col items-center text-center bg-white/5 rounded-[20px] p-4 border border-white/10">
+                      <Link
+                        prefetch={i < 4 ? true : undefined}
+                        href={`/products/${p.slug}`}
+                        className="w-full relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#FBF7F1] p-2 mb-4 shadow-md block border border-stone-200/30"
+                      >
+                        {p.images && p.images[0] && (
+                          <Image
+                            src={optimizeImage(p.images[0])}
+                            className="object-contain p-1 group-hover:scale-[1.03] transition-transform duration-500"
+                            alt={p.name}
+                            fill
+                            quality={75}
+                            sizes="(max-width: 640px) 100vw, 33vw"
+                            loading="lazy"
+                          />
+                        )}
+                        {derivedDiscount > 0 && (
+                          <span className="absolute top-3 left-3 bg-[#C68A3C] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow z-10">
+                            {derivedDiscount}% OFF
+                          </span>
+                        )}
+                        <span className="absolute top-3 right-3 bg-[#2E1F15]/85 backdrop-blur-md text-amber-200 border border-white/15 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-widest z-10">
+                          Step {i + 1}
+                        </span>
+                      </Link>
+                      <h3 className="font-serif text-base md:text-lg text-white line-clamp-2 min-h-[2.6em] mb-1.5 group-hover:text-[#E6AD6E] transition-colors">
+                        {p.name}
+                      </h3>
+                      <div className="flex items-center justify-center gap-3 mb-3.5">
+                        <span className="font-bold text-[#E6AD6E] text-base">
+                          {formatPrice(p.priceInside)}
+                        </span>
+                        {p.originalPrice && p.originalPrice > p.priceInside && (
+                          <span className="text-stone-300/80 line-through text-xs">
+                            {formatPrice(p.originalPrice)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="w-full mt-auto">
+                        <QuickAddButton
+                          product={p}
+                          className="w-full py-2.5 bg-[#C68A3C] text-white text-xs sm:text-sm font-bold rounded-full flex items-center justify-center gap-2 hover:bg-[#A8611E] transition-colors shadow-md active:scale-[0.98]"
+                        />
+                      </div>
+                    </StaggerItem>
+                  );
+                })}
+              </StaggerContainer>
+              <div className="text-center pt-1">
+                <Link
+                  href={section.ctaHref || '/shop'}
+                  className="inline-flex items-center gap-2 font-bold text-[#E6AD6E] border-b-2 border-[#C68A3C]/50 pb-1 hover:text-amber-300 transition-colors uppercase tracking-wider text-xs sm:text-sm"
+                >
+                  {section.ctaLabel || t('home.shop3Step')} <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        );
 
-      {/* 6. Featured Products */}
-      {featuredProducts.length > 0 && (
-        <ProductGrid
-          title={t('home.featuredTitle')}
-          subtitle={t('home.featuredSubtitle')}
-          products={featuredProducts}
-          href="/shop?filter=featured"
-          viewAllLabel={t('home.viewAll')}
-          offerLabel={t('home.offer')}
-          newLabel={t('home.newBadge')}
-          currencyCode={currencyCode}
-          priorityCount={0}
-        />
-      )}
+      case 'featuredCollections':
+        if (!featuredProducts.length) return null;
+        return (
+          <ProductGrid
+            key="featuredCollections"
+            id="featured-collections"
+            title={section.heading || t('home.featuredTitle')}
+            subtitle={section.subheading || t('home.featuredSubtitle')}
+            products={featuredProducts}
+            href={section.ctaHref || '/shop?filter=featured'}
+            viewAllLabel={section.ctaLabel || t('home.viewAll')}
+            offerLabel={t('home.offer')}
+            newLabel={t('home.newBadge')}
+            currencyCode={currencyCode}
+            priorityCount={0}
+          />
+        );
 
-      {/* 7. New Arrivals */}
-      {newArrivals.length > 0 && (
-        <ProductGrid
-          title={t('home.newTitle')}
-          subtitle={t('home.newSubtitle')}
-          products={newArrivals}
-          href="/shop?filter=new"
-          viewAllLabel={t('home.viewAll')}
-          offerLabel={t('home.offer')}
-          newLabel={t('home.newBadge')}
-          currencyCode={currencyCode}
-          priorityCount={0}
-        />
-      )}
+      case 'newArrivals':
+        if (!newArrivals.length) return null;
+        return (
+          <ProductGrid
+            key="newArrivals"
+            id="new-arrivals"
+            title={section.heading || t('home.newTitle')}
+            subtitle={section.subheading || t('home.newSubtitle')}
+            products={newArrivals}
+            href={section.ctaHref || '/shop?filter=new'}
+            viewAllLabel={section.ctaLabel || t('home.viewAll')}
+            offerLabel={t('home.offer')}
+            newLabel={t('home.newBadge')}
+            currencyCode={currencyCode}
+            priorityCount={0}
+          />
+        );
 
-      {/* 8. Campaign Banners */}
-      {(content?.banners as any[])?.filter((b: any) => b?.image)?.length > 0 && (
-        <AnimateIn>
-          <section className="py-16 md:py-20 px-4 bg-white">
-            <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-              {(content?.banners as any[])
-                ?.filter((b: any) => b?.image)
-                .map((banner: any, i: number) => (
+      case 'banners': {
+        const activeBanners = (content?.banners as any[])?.filter((b: any) => b?.image) || [];
+        if (activeBanners.length === 0) return null;
+        return (
+          <AnimateIn key="banners">
+            <section id="campaign-banners" className="lm-section-top pb-6 bg-[#FDFCFB] scroll-anchor">
+              <div className="lm-container grid grid-cols-1 md:grid-cols-2 gap-[var(--space-card)] md:gap-6">
+                {activeBanners.map((banner: any, i: number) => (
                   <Link
                     key={i}
-                    href={banner.link || '#'}
-                    className="relative group overflow-hidden rounded-3xl aspect-[16/9] shadow-sm hover:shadow-lg transition-shadow duration-500 block bg-stone-100 border border-stone-200/70"
+                    href={sanitizeExternalHref(banner.link) || '/shop'}
+                    className="relative group overflow-hidden rounded-[20px] aspect-[16/9] shadow-[var(--lm-shadow-soft)] hover:shadow-lg transition-shadow duration-300 block bg-[#FBF7F1] border border-stone-200/75"
                   >
                     <Image
-                      src={banner.image}
-                      className="object-cover group-hover:scale-105 transition-transform duration-700"
+                      src={optimizeImage(banner.image)}
+                      className="object-cover group-hover:scale-[1.03] transition-transform duration-500"
                       alt={banner.title || 'Campaign Banner'}
                       fill
                       sizes="(max-width: 768px) 100vw, 50vw"
                       loading="lazy"
                     />
-                    <div className="absolute inset-0 bg-black/10 group-hover:bg-black/30 transition-colors duration-500" />
-                    <div className="absolute inset-0 flex items-center p-6 md:p-10">
-                      <div className="max-w-xs space-y-3">
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/25 to-transparent group-hover:from-black/65 transition-colors duration-300" />
+                    <div className="absolute inset-0 flex items-center p-6 md:p-8">
+                      <div className="max-w-xs space-y-2.5">
                         {banner.title && (
-                          <h3 className="text-xl md:text-2xl font-semibold text-white leading-tight tracking-tight">
+                          <h3 className="text-xl md:text-2xl font-serif font-semibold text-white leading-tight tracking-tight">
                             {banner.title}
                           </h3>
                         )}
@@ -583,86 +621,97 @@ async function HomeContent({ locale }: { locale: Locale }) {
                     </div>
                   </Link>
                 ))}
-            </div>
-          </section>
-        </AnimateIn>
-      )}
+              </div>
+            </section>
+          </AnimateIn>
+        );
+      }
 
-      {/* 9. Shoppable Community Video Showcase */}
-      {communityReviews && communityReviews.length > 0 && (
-        <section className="bg-[#FDFCFB]">
+      case 'community':
+        if (!communityReviews || communityReviews.length === 0) return null;
+        return (
           <CommunitySlider
+            key="community"
             reviews={communityReviews as any}
             currencyCode={currencyCode}
-            sectionTitle={communityTitle}
-            sectionSubtitle={communitySubtitle}
+            sectionTitle={section.heading || communityTitle}
+            sectionSubtitle={section.subheading || communitySubtitle}
           />
-        </section>
-      )}
+        );
 
-      {/* 9.5 Nepal WhatsApp & Nationwide Delivery Concierge */}
-      <section className="py-14 px-4 bg-[#FDFCFB]">
-        <div className="max-w-7xl mx-auto rounded-3xl bg-gradient-to-r from-[#1C1917] via-[#2C1E14] to-[#3D2616] text-white p-8 md:p-12 shadow-xl border border-stone-800 flex flex-col lg:flex-row items-center justify-between gap-8">
-          <div className="space-y-3 max-w-2xl text-center lg:text-left">
-            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">
-              <MessageCircle className="w-4 h-4" /> Nepal Concierge &amp; Fast Dispatch
-            </span>
-            <h2 className="font-serif text-2xl md:text-4xl font-semibold tracking-tight">
-              Need Help Choosing Your Haircare Routine?
-            </h2>
-            <p className="text-stone-300 text-sm md:text-base leading-relaxed">
-              Order directly on WhatsApp in 30 seconds or pay via Cash on Delivery / Fonepay QR. Inside Kathmandu Valley: {estimatedDeliveryInside} • Outside Valley (77 Districts): {estimatedDeliveryOutside}. Free delivery above {formatPrice(freeDeliveryThreshold)}.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-            {whatsappOrderEnabled !== false && (
-              <a
-                href={nepalWhatsAppUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-7 py-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
-              >
-                <MessageCircle className="w-5 h-5" /> Order on WhatsApp
-              </a>
-            )}
-            <Link
-              href="/products/nano-botox-3-step-combo"
-              className="px-7 py-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap"
-            >
-              Shop 3-Step Combo <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </section>
+      case 'concierge':
+        return (
+          <section key="concierge" id="nepal-concierge" className="lm-section-top pb-10 md:pb-12 bg-[#FDFCFB] scroll-anchor">
+            <div className="lm-container rounded-[24px] bg-gradient-to-r from-[#1C1511] via-[#2E1F15] to-[#3D2616] text-white p-7 md:p-11 shadow-[var(--lm-shadow-soft)] border border-stone-800 flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-8">
+              <div className="space-y-2.5 max-w-2xl text-center lg:text-left">
+                <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">
+                  <MessageCircle className="w-4 h-4" /> Nepal Concierge &amp; Fast Dispatch
+                </span>
+                <h2 className="font-serif text-2xl md:text-3xl lg:text-4xl font-semibold tracking-tight">
+                  {section.heading || 'Need Help Choosing Your Haircare Routine?'}
+                </h2>
+                <p className="text-stone-300 text-sm md:text-base leading-relaxed">
+                  {section.subheading ||
+                    `Order directly on WhatsApp in 30 seconds or pay via Cash on Delivery / Fonepay QR. Inside Kathmandu Valley: ${estimatedDeliveryInside} • Outside Valley (77 Districts): ${estimatedDeliveryOutside}. Free delivery above ${formatPrice(freeDeliveryThreshold)}.`}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+                {whatsappOrderEnabled !== false && (
+                  <a
+                    href={nepalWhatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-7 py-3.5 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-5 h-5" /> Order on WhatsApp
+                  </a>
+                )}
+                <Link
+                  href={section.ctaHref || '/products/nano-botox-3-step-combo'}
+                  className="px-7 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+                >
+                  {section.ctaLabel || 'Shop 3-Step Combo'} <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+          </section>
+        );
 
-      {/* 10. Brand Values Grid */}
-      <section className="py-16 md:py-20 lg:py-24 px-4 bg-stone-900 text-[#F6EFE7]">
-        <StaggerContainer className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12 text-center">
-          <StaggerItem staggerIndex={0} className="space-y-4">
-            <div className="w-14 h-14 md:w-16 md:h-16 bg-amber-600/10 rounded-full flex items-center justify-center mx-auto mb-4 md:mb-6">
-              <Zap className="w-7 h-7 md:w-8 md:h-8 text-amber-500" />
-            </div>
-            <h3 className="text-xl md:text-2xl font-semibold tracking-tight">{t('home.quickAbsorption')}</h3>
-            <p className="text-stone-400 leading-relaxed text-sm md:text-base">{t('home.quickAbsorptionBody')}</p>
-          </StaggerItem>
-          <StaggerItem staggerIndex={1} className="space-y-4">
-            <div className="w-14 h-14 md:w-16 md:h-16 bg-amber-600/10 rounded-full flex items-center justify-center mx-auto mb-4 md:mb-6">
-              <ShieldCheck className="w-7 h-7 md:w-8 md:h-8 text-amber-500" />
-            </div>
-            <h3 className="text-xl md:text-2xl font-semibold tracking-tight">{t('home.cleanIngredients')}</h3>
-            <p className="text-stone-400 leading-relaxed text-sm md:text-base">{t('home.cleanIngredientsBody')}</p>
-          </StaggerItem>
-          <StaggerItem staggerIndex={2} className="space-y-4">
-            <div className="w-14 h-14 md:w-16 md:h-16 bg-amber-600/10 rounded-full flex items-center justify-center mx-auto mb-4 md:mb-6">
-              <Star className="w-7 h-7 md:w-8 md:h-8 text-amber-500" />
-            </div>
-            <h3 className="text-xl md:text-2xl font-semibold tracking-tight">{t('home.professionalCare')}</h3>
-            <p className="text-stone-400 leading-relaxed text-sm md:text-base">{t('home.professionalCareBody')}</p>
-          </StaggerItem>
-        </StaggerContainer>
-      </section>
-    </>
-  );
+      case 'brandValues':
+        return (
+          <section key="brandValues" id="brand-values" className="py-[clamp(44px,4.8vw,72px)] bg-[#2E1F15] text-[#F6EFE7] scroll-anchor">
+            <StaggerContainer className="lm-container grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 text-center">
+              <StaggerItem staggerIndex={0} className="space-y-3">
+                <div className="w-14 h-14 bg-[#C68A3C]/15 rounded-full flex items-center justify-center mx-auto mb-3">
+                  <Zap className="w-7 h-7 text-[#E6AD6E]" />
+                </div>
+                <h3 className="font-serif text-xl md:text-2xl font-semibold tracking-tight text-white">{t('home.quickAbsorption')}</h3>
+                <p className="text-stone-300 leading-relaxed text-sm md:text-base">{t('home.quickAbsorptionBody')}</p>
+              </StaggerItem>
+              <StaggerItem staggerIndex={1} className="space-y-3">
+                <div className="w-14 h-14 bg-[#C68A3C]/15 rounded-full flex items-center justify-center mx-auto mb-3">
+                  <ShieldCheck className="w-7 h-7 text-[#E6AD6E]" />
+                </div>
+                <h3 className="font-serif text-xl md:text-2xl font-semibold tracking-tight text-white">{t('home.cleanIngredients')}</h3>
+                <p className="text-stone-300 leading-relaxed text-sm md:text-base">{t('home.cleanIngredientsBody')}</p>
+              </StaggerItem>
+              <StaggerItem staggerIndex={2} className="space-y-3">
+                <div className="w-14 h-14 bg-[#C68A3C]/15 rounded-full flex items-center justify-center mx-auto mb-3">
+                  <Star className="w-7 h-7 text-[#E6AD6E]" />
+                </div>
+                <h3 className="font-serif text-xl md:text-2xl font-semibold tracking-tight text-white">{t('home.professionalCare')}</h3>
+                <p className="text-stone-300 leading-relaxed text-sm md:text-base">{t('home.professionalCareBody')}</p>
+              </StaggerItem>
+            </StaggerContainer>
+          </section>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  return <>{sectionsConfig.map((section) => renderSection(section))}</>;
 }
 
 // ─── Page entry point ─────────────────────────────────────────────────────────
@@ -673,13 +722,13 @@ export default async function Home() {
   // Use DEFAULT_LOCALE for ISR — client-side locale switching still works
   // because Providers.tsx reads the locale cookie on hydration.
   const locale: Locale = DEFAULT_LOCALE;
-  const heroSlides = await getCachedHeroSlides();
-  const slides = heroSlides.length > 0 ? heroSlides : [DEFAULT_HERO_SLIDE];
+  const heroData = await getCachedHeroSlides();
+  const slides = heroData.slides.length > 0 ? heroData.slides : [DEFAULT_HERO_SLIDE];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#FDFCFB] via-[#FBF7F2] to-[#F6EFE7]">
+    <div className="min-h-screen bg-[#FDFCFB]">
       {/* Hero: renders immediately — no product DB query blocking it */}
-      <HeroSlider slides={slides} />
+      <HeroSlider slides={slides} autoplayMs={heroData.autoplayMs} />
 
       {/* Products stream in: skeleton shows instantly, real data follows */}
       <Suspense fallback={<HomeContentSkeleton />}>
@@ -693,7 +742,7 @@ export default async function Home() {
 
 function TrustItem({ icon, text }: { icon: React.ReactNode; text: string }) {
   return (
-    <div className="flex items-center gap-2 text-stone-300">
+    <div className="flex items-center gap-2 text-stone-200">
       {icon}
       <span className="text-[10px] md:text-xs font-semibold uppercase tracking-widest">{text}</span>
     </div>
@@ -701,6 +750,7 @@ function TrustItem({ icon, text }: { icon: React.ReactNode; text: string }) {
 }
 
 function ProductGrid({
+  id,
   title,
   subtitle,
   products,
@@ -711,6 +761,7 @@ function ProductGrid({
   currencyCode,
   priorityCount = 0,
 }: {
+  id: string;
   title: string;
   subtitle: string;
   products: any[];
@@ -723,63 +774,65 @@ function ProductGrid({
   priorityCount?: number;
 }) {
   return (
-    <section className="py-16 md:py-20 lg:py-24 px-4 bg-[#FDFCFB]">
-      <div className="max-w-7xl mx-auto space-y-10 md:space-y-14">
-        <AnimateIn className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-          <div className="space-y-3">
-            <h2 className="text-2xl md:text-3xl lg:text-4xl font-semibold text-stone-900 leading-tight tracking-tight">
+    <section id={id} className="lm-section-top pb-6 md:pb-8 bg-[#FDFCFB] scroll-anchor">
+      <div className="lm-container space-y-[var(--space-heading)]">
+        <AnimateIn className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <h2 className="font-serif text-2xl md:text-3xl lg:text-[36px] font-semibold text-[#2E1F15] leading-tight tracking-tight">
               {title}
             </h2>
-            <p className="text-stone-500 max-w-lg text-sm md:text-base">{subtitle}</p>
+            <p className="text-[#5C3A21]/80 max-w-lg text-sm md:text-base">{subtitle}</p>
           </div>
           <Link
             href={href}
-            className="group inline-flex items-center gap-2 font-bold text-stone-900 border-b-2 border-stone-200 pb-1 hover:border-amber-600 transition-all text-sm uppercase tracking-wider"
+            className="group inline-flex items-center gap-2 font-bold text-[#2E1F15] border-b-2 border-stone-300 pb-1 hover:border-[#C68A3C] transition-all text-xs sm:text-sm uppercase tracking-wider self-start sm:self-end shrink-0"
           >
             {viewAllLabel} <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </Link>
         </AnimateIn>
 
-        <StaggerContainer className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 md:gap-8">
+        <StaggerContainer className="flex overflow-x-auto snap-x snap-mandatory gap-3.5 pb-2 -mx-1 px-1 no-scrollbar sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-[var(--space-card)] sm:overflow-visible sm:pb-0 sm:mx-0 sm:px-0">
           {products.map((p, i) => (
-            <StaggerItem key={p.id} staggerIndex={i}>
-              <Link prefetch={i < 4 ? true : undefined} href={`/products/${p.slug}`} className="block group rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-4">
-                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-stone-100 mb-4 shadow-sm group-hover:shadow-lg transition-shadow duration-300 border border-stone-200/70">
+            <StaggerItem key={p.id} staggerIndex={i} className="w-[68%] xs:w-[58%] shrink-0 snap-start sm:w-auto sm:shrink">
+              <Link
+                prefetch={i < 4 ? true : undefined}
+                href={`/products/${p.slug}`}
+                className="block group rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C] focus-visible:ring-offset-4"
+              >
+                <div className="relative aspect-[4/5] rounded-[20px] overflow-hidden bg-[#FBF7F1] p-2 mb-3 shadow-[var(--lm-shadow-soft)] group-hover:shadow-lg transition-shadow duration-300 border border-stone-200/75">
                   {p.images && p.images[0] && (
                     <Image
                       src={optimizeImage(p.images[0])}
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="object-contain p-1 group-hover:scale-[1.03] transition-transform duration-500"
                       alt={p.name}
                       fill
                       quality={75}
-                      sizes="(max-width: 640px) 50vw, 25vw"
-                      // First `priorityCount` images are above the fold — preload them for LCP
+                      sizes="(max-width: 640px) 68vw, (max-width: 1024px) 50vw, 25vw"
                       priority={i < priorityCount}
                       loading={i < priorityCount ? 'eager' : 'lazy'}
                     />
                   )}
                   {p.originalPrice && p.originalPrice > p.priceInside && (
-                    <span className="absolute top-3 left-3 bg-amber-600 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-md z-10">
+                    <span className="absolute top-3 left-3 bg-[#C68A3C] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow z-10">
                       {offerLabel}
                     </span>
                   )}
                   {p.isNew && (
-                    <span className="absolute top-3 right-3 bg-stone-900 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-md z-10 uppercase tracking-widest">
+                    <span className="absolute top-3 right-3 bg-[#2E1F15] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow z-10 uppercase tracking-widest">
                       {newLabel}
                     </span>
                   )}
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-300" />
                 </div>
-                <div className="space-y-1.5 px-1">
-                  <h3 className="font-serif text-[15px] md:text-base font-medium text-stone-900 line-clamp-2 min-h-[2.5rem] group-hover:text-amber-800 transition-colors leading-snug">
+                <div className="space-y-1 px-0.5">
+                  <h3 className="font-serif text-[15px] md:text-base font-medium text-[#2E1F15] line-clamp-2 min-h-[2.6em] group-hover:text-[#A8611E] transition-colors leading-snug">
                     {p.name}
                   </h3>
                   <div className="flex items-center gap-2.5">
-                    <span className="font-bold text-stone-900 text-sm">
+                    <span className="font-bold text-[#2E1F15] text-sm">
                       {formatCurrency(p.priceInside, currencyCode)}
                     </span>
                     {p.originalPrice && p.originalPrice > p.priceInside && (
-                      <span className="text-stone-400 line-through text-xs font-medium">
+                      <span className="text-[#6E5644] line-through text-xs font-medium">
                         {formatCurrency(p.originalPrice, currencyCode)}
                       </span>
                     )}

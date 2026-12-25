@@ -527,6 +527,10 @@ model HomepageContent {
   communityTitle    String? @default("Real People. Real Routines. Real Results.")
   communitySubtitle String? @default("Discover how our community enjoys their favourite Luxe Moon products.")
   communityReviews  Json    @default("[]") // Legacy fallback: Array of { mediaUrl, mediaType: "video"|"image", productId }
+
+  // Editorial Slider & Section Orchestration Config
+  heroAutoplayMs    Int     @default(6500)
+  sectionsConfig    Json    @default("[]")
 }
 
 model ShoppableVideo {

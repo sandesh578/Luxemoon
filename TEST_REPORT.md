@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-25  
 **Branch**: `luxemoonNepal`  
-**Target Build**: Next.js `15.5.29` Standalone (`.next/standalone` = `159M` / `148,808,697` bytes)  
+**Target Build**: Next.js `15.5.29` Standalone (`.next/standalone` = `159M` / `148,846,143` bytes)  
 **Target Server**: `http://127.0.0.1:3099` backed by local PostgreSQL (`localhost:5432`)
 
 ---
@@ -13,8 +13,8 @@
 |---|---|---|---|
 | TypeScript | `npm run typecheck` (`tsc --noEmit`) | Entire workspace | PASS (`0` errors) |
 | ESLint | `npm run lint` (`next lint`) | Entire workspace | PASS (`0` warnings/errors) |
-| Unit Tests | `npm run test:unit` | `review-validation.test.ts`, `nepal-commerce.test.ts`, `security.test.ts`, `shoppable-video.test.ts` (config caps, Cloudinary public ID extraction, poster URL derivation, magic-byte binary verification) | PASS (`4/4` files passed) |
-| Production Build | `npm run build` | `next build && node scripts/prepare-standalone.js` | PASS (`49/49` static pages, `.next/standalone` = `159M` / `148,808,697` bytes < `230,686,720` byte Amplify cap) |
+| Unit Tests | `npm run test:unit` | `review-validation.test.ts`, `nepal-commerce.test.ts`, `security.test.ts`, `shoppable-video.test.ts` (incl. `filterActiveHeroSlides` scheduling & `normalizeHomepageSections`) | PASS (`4/4` files passed) |
+| Production Build | `npm run build` | `next build && node scripts/prepare-standalone.js` | PASS (`49/49` static pages, `.next/standalone` = `159M` / `148,846,143` bytes < `230,686,720` byte Amplify cap) |
 
 ---
 

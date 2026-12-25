@@ -38,7 +38,7 @@ See `.env.example` for the baseline template. Configure every required server & 
 Run database schema synchronization and trigram index setup against the production `DIRECT_URL` **before** or during release promotion:
 
 ```bash
-# Verify connectivity and additive schema updates (includes 20261225_shoppable_video_showcase)
+# Verify connectivity and additive schema updates (includes 20261225_shoppable_video_showcase & 20261225_homepage_config_polish)
 npx prisma generate
 npx prisma db push --accept-data-loss=false
 

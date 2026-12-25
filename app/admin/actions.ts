@@ -23,6 +23,11 @@ import { sanitizeWhatsAppTemplatesInput } from '@/lib/whatsapp';
 import { sanitizeExternalHref } from '@/lib/security';
 import { extractCloudinaryPublicId, sanitizePlainText } from '@/lib/upload-config';
 import { deleteCloudinaryAssetIfUnused } from '@/lib/media-cleanup';
+import {
+  normalizeHomepageSections,
+  sanitizeHeroSlide,
+  type HeroSlideConfig,
+} from '@/lib/homepage-sections';
 
 const roundTwoDecimals = (value: number) => Math.round(value * 100) / 100;
 
@@ -1855,14 +1860,27 @@ export async function updateHomepageContent(
   const admin = await verifyAdmin();
   try {
     const sanitizedHeroSlides = Array.isArray(data.heroSlides)
-      ? data.heroSlides.map((slide: any) =>
-          slide && typeof slide === 'object'
-            ? {
-                ...slide,
-                link: sanitizeExternalHref(typeof slide.link === 'string' ? slide.link : null) || '/shop',
-              }
-            : slide
-        )
+      ? data.heroSlides
+          .map(sanitizeHeroSlide)
+          .filter((slide: HeroSlideConfig | null): slide is HeroSlideConfig => Boolean(slide))
+      : [];
+    const parsedAutoplay =
+      typeof data.heroAutoplayMs === 'number' && Number.isFinite(data.heroAutoplayMs)
+        ? data.heroAutoplayMs <= 0
+          ? 0
+          : Math.max(2500, Math.min(20000, Math.round(data.heroAutoplayMs)))
+        : 6500;
+    const normalizedSections = Array.isArray(data.sectionsConfig)
+      ? normalizeHomepageSections(data.sectionsConfig)
+      : undefined;
+    const sanitizedBanners = Array.isArray(data.banners)
+      ? data.banners
+          .filter((b: any) => b && typeof b === 'object')
+          .map((b: any) => ({
+            image: sanitizeExternalHref(typeof b.image === 'string' ? b.image : null) || '',
+            link: sanitizeExternalHref(typeof b.link === 'string' ? b.link : null) || '/shop',
+            title: sanitizePlainText(b.title, 120),
+          }))
       : [];
     const sanitizedCommunityReviews = Array.isArray(data.communityReviews)
       ? data.communityReviews
@@ -1894,8 +1912,10 @@ export async function updateHomepageContent(
     await prisma.homepageContent.upsert({
       where: { id: 1 },
       update: {
-        heroSlides: sanitizedHeroSlides,
-        banners: data.banners || [],
+        heroSlides: sanitizedHeroSlides as any,
+        heroAutoplayMs: parsedAutoplay,
+        ...(normalizedSections !== undefined ? { sectionsConfig: normalizedSections as any } : {}),
+        banners: sanitizedBanners as any,
         promotionalImages: data.promotionalImages || [],
         noticeBarText: data.noticeBarText || null,
         noticeBarEnabled: Boolean(data.noticeBarEnabled),
@@ -1909,8 +1929,10 @@ export async function updateHomepageContent(
       },
       create: {
         id: 1,
-        heroSlides: sanitizedHeroSlides,
-        banners: data.banners || [],
+        heroSlides: sanitizedHeroSlides as any,
+        heroAutoplayMs: parsedAutoplay,
+        sectionsConfig: (normalizedSections || normalizeHomepageSections([])) as any,
+        banners: sanitizedBanners as any,
         promotionalImages: data.promotionalImages || [],
         noticeBarText: data.noticeBarText || null,
         noticeBarEnabled: Boolean(data.noticeBarEnabled),

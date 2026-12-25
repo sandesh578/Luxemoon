@@ -58,7 +58,7 @@ export function FloatingWhatsApp() {
 
   return (
     <div
-      className={`fixed ${items.length > 0 ? 'bottom-24' : 'bottom-5'} md:bottom-6 right-4 md:right-6 z-30 flex-col items-end gap-3 ${
+      className={`fixed ${items.length > 0 ? 'bottom-20' : 'bottom-4'} md:bottom-6 right-4 md:right-6 z-50 flex-col items-end gap-3 ${
         productSlugMatch ? 'hidden md:flex' : 'flex'
       }`}
     >
@@ -107,7 +107,7 @@ export function FloatingWhatsApp() {
       <button
         type="button"
         onClick={() => setMenuOpen((prev) => !prev)}
-        className="whatsapp-bounce-in flex items-center justify-center w-14 h-14 bg-[#25D366] text-white rounded-full shadow-2xl hover:scale-110 transition-transform duration-300 group relative"
+        className="whatsapp-bounce-in flex items-center justify-center w-12 h-12 md:w-14 md:h-14 bg-[#25D366] text-white rounded-full shadow-2xl hover:scale-110 transition-transform duration-300 group relative"
         aria-label={t('whatsapp.chatAriaLabel')}
       >
         {menuOpen ? <X className="w-6 h-6" /> : <MessageCircle className="w-7 h-7" />}

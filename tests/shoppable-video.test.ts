@@ -9,6 +9,10 @@ import {
   inspectImageMagicBytes,
   inspectVideoMagicBytes,
 } from '../lib/video-file-validation';
+import {
+  filterActiveHeroSlides,
+  normalizeHomepageSections,
+} from '../lib/homepage-sections';
 
 async function run() {
   // 1. Server upload limits
@@ -88,6 +92,31 @@ async function run() {
   const realPng = new File([realPngHeader], 'poster.png', { type: 'image/png' });
   const realPngRes = await inspectImageMagicBytes(realPng, false);
   assert.equal(realPngRes.valid, true);
+
+  // 6. Hero slides scheduling, active toggle & URL safety
+  const fixedNow = new Date('2026-12-25T10:00:00.000Z');
+  const activeSlides = filterActiveHeroSlides(
+    [
+      { image: '/products/combo.png', title: 'Live Slide', isActive: true, link: 'javascript:alert(1)' },
+      { image: '/products/shampoo.jpg', title: 'Inactive Slide', isActive: false },
+      { image: '/products/mask.jpg', title: 'Future Slide', isActive: true, startsAt: '2027-01-01T00:00:00.000Z' },
+      { image: '/products/serum.jpg', title: 'Expired Slide', isActive: true, endsAt: '2026-01-01T00:00:00.000Z' },
+    ],
+    fixedNow
+  );
+  assert.equal(activeSlides.length, 1);
+  assert.equal(activeSlides[0].title, 'Live Slide');
+  assert.equal(activeSlides[0].link, '/shop');
+
+  // 7. Homepage section ordering and defaults preservation
+  const sections = normalizeHomepageSections([
+    { key: 'newArrivals', sortOrder: 0, isVisible: true, heading: 'Just Landed' },
+    { key: 'banners', sortOrder: 1, isVisible: false },
+  ]);
+  assert.equal(sections[0].key, 'newArrivals');
+  assert.equal(sections[0].heading, 'Just Landed');
+  assert.equal(sections.find((s) => s.key === 'banners')?.isVisible, false);
+  assert.equal(sections.find((s) => s.key === 'bestSellers')?.isVisible, true);
 
   console.log('shoppable-video and media-security unit tests passed.');
 }

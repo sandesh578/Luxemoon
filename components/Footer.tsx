@@ -21,7 +21,7 @@ export const Footer = () => {
   const tiktokHref = sanitizeExternalHref(config.tiktokUrl);
 
   return (
-    <footer className="bg-stone-900 text-stone-300 py-16 px-4">
+    <footer className="bg-[#2E1F15] text-stone-300 pt-16 pb-24 md:pb-16 px-4">
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-12">
         <div className="space-y-4">
           {config.logoUrl ? (

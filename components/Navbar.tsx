@@ -195,22 +195,30 @@ export const Navbar = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-50 w-full flex flex-col">
+      <header className="sticky top-0 z-40 w-full flex flex-col">
         {config.noticeBarEnabled && config.noticeBarText && (
-          <div className="bg-stone-900 text-amber-50 text-[10px] md:text-sm font-bold tracking-widest text-center py-2.5 px-4 uppercase overflow-hidden relative group">
-            <div className={config.noticeBarStill ? 'whitespace-normal' : 'whitespace-nowrap inline-block animate-marquee'}>
-              <span className="inline-flex gap-8 items-center px-4">
-                {config.noticeBarText}
-                {!config.noticeBarStill && (
-                  <>
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-                    {config.noticeBarText}
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-                    {config.noticeBarText}
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-                  </>
-                )}
-              </span>
+          <div className="bg-[#2E1F15] text-amber-50 text-[10px] md:text-xs font-bold tracking-widest text-center py-2.5 px-4 uppercase overflow-hidden relative group">
+            <div className={config.noticeBarStill ? 'whitespace-normal' : 'lm-marquee-mask overflow-hidden'}>
+              <div
+                className={
+                  config.noticeBarStill
+                    ? 'whitespace-normal'
+                    : 'whitespace-nowrap inline-block animate-marquee group-hover:[animation-play-state:paused] motion-reduce:animate-none motion-reduce:whitespace-normal'
+                }
+              >
+                <span className="inline-flex gap-8 items-center px-4">
+                  {config.noticeBarText}
+                  {!config.noticeBarStill && (
+                    <>
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#C68A3C]" />
+                      {config.noticeBarText}
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#C68A3C]" />
+                      {config.noticeBarText}
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#C68A3C]" />
+                    </>
+                  )}
+                </span>
+              </div>
             </div>
           </div>
         )}

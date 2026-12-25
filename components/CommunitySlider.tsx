@@ -64,6 +64,7 @@ export function CommunityShowcaseCard({
   review,
   isActive,
   sectionInView,
+  isTabVisible = true,
   prefersReducedMotion,
   onActivate,
   currencyCode,
@@ -72,6 +73,7 @@ export function CommunityShowcaseCard({
   review: CommunityReview;
   isActive: boolean;
   sectionInView: boolean;
+  isTabVisible?: boolean;
   prefersReducedMotion: boolean;
   onActivate: () => void;
   currencyCode: 'USD' | 'NPR';
@@ -79,7 +81,6 @@ export function CommunityShowcaseCard({
 }) {
   const { isInsideValley } = useLocationContext();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [isHovered, setIsHovered] = useState(false);
   const [userPlayOverride, setUserPlayOverride] = useState<boolean | null>(null);
   const [isMuted, setIsMuted] = useState(true);
   const [mediaError, setMediaError] = useState(false);
@@ -91,20 +92,18 @@ export function CommunityShowcaseCard({
     [isVideo, review.mediaUrl]
   );
 
-  // Lazy media attachment: never download off-screen inactive videos at initial load
+  // Lazy media attachment: load stream only for active centered card or explicit play
   const shouldAttachVideoSrc = Boolean(
-    isVideo && !embedUrl && !mediaError && (isActive || isHovered || userPlayOverride === true)
+    isVideo && !embedUrl && !mediaError && (isActive || userPlayOverride === true)
   );
 
-  const autoWantsPlay = sectionInView && !prefersReducedMotion && (isActive || isHovered);
+  // Strictly play ONLY the single active centered video when section + tab are visible
+  const autoWantsPlay = sectionInView && isTabVisible && !prefersReducedMotion && isActive;
   const shouldPlay =
-    userPlayOverride !== null
-      ? userPlayOverride && sectionInView
-      : autoWantsPlay;
+    isActive && isSectionVisiblePlayable(userPlayOverride, autoWantsPlay, sectionInView && isTabVisible);
 
   useEffect(() => {
-    // Reset explicit override when scrolling to a new active card
-    if (!isActive && userPlayOverride === true) {
+    if (!isActive && userPlayOverride !== null) {
       setUserPlayOverride(null);
     }
   }, [isActive, userPlayOverride]);
@@ -126,6 +125,11 @@ export function CommunityShowcaseCard({
   const togglePlay = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!isActive) {
+      onActivate();
+      setUserPlayOverride(true);
+      return;
+    }
     setUserPlayOverride((prev) => {
       const currentlyPlaying = prev !== null ? prev : autoWantsPlay;
       return !currentlyPlaying;
@@ -146,10 +150,7 @@ export function CommunityShowcaseCard({
     return '/products/combo.png';
   }, [review.posterUrl, review.mediaUrl, review.product?.image]);
 
-  const fallbackImage = !posterError
-    ? resolvedPoster
-    : '/products/combo.png';
-
+  const fallbackImage = !posterError ? resolvedPoster : '/products/combo.png';
   const badgeText = review.creatorName
     ? review.creatorName
     : review.caption || review.title || null;
@@ -162,33 +163,24 @@ export function CommunityShowcaseCard({
 
   return (
     <article
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
       onClick={onActivate}
-      className={`group relative flex flex-col justify-end shrink-0 snap-center cursor-pointer select-none transition-all duration-500 ${
+      className={`group relative flex flex-col w-[248px] sm:w-[272px] lg:w-[292px] rounded-[20px] overflow-hidden select-none cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
         isActive
-          ? 'w-[244px] sm:w-[264px] md:w-[272px]'
-          : 'w-[218px] sm:w-[232px] md:w-[238px]'
+          ? 'scale-100 opacity-100 z-20 ring-2 ring-[#C68A3C]/70 shadow-[0_20px_48px_-16px_rgba(46,31,21,0.32)] bg-[#F8F1EA]'
+          : 'scale-[0.9] opacity-80 hover:opacity-95 z-10 ring-1 ring-stone-200/80 shadow-sm bg-[#FBF7F1]'
       }`}
     >
-      {/* Strict 9:16 Portrait Video / Media Frame — Center card rises softly with zero overlap */}
-      <div
-        className={`relative w-full aspect-[9/16] rounded-t-2xl overflow-hidden bg-stone-900 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isActive
-            ? 'shadow-[0_24px_60px_rgba(28,25,23,0.22)] ring-1 ring-amber-500/40 z-20'
-            : 'mt-6 sm:mt-8 md:mt-10 shadow-md ring-1 ring-stone-200/75 opacity-95 hover:opacity-100 z-10'
-        }`}
-      >
-        {/* Poster / fallback image layer prevents black flash & preserves LCP/visual polish */}
+      {/* Fixed 9:16 Portrait Media Container — consistent height, zero bottom clipping */}
+      <div className="relative w-full aspect-[9/16] overflow-hidden bg-stone-900">
         <Image
           src={isVideo ? fallbackImage : optimizeImage(review.mediaUrl || fallbackImage)}
           alt={review.title || review.caption || review.product?.name || 'Luxe Moon Community'}
           fill
           quality={75}
-          sizes="(max-width: 640px) 244px, 272px"
+          sizes="(max-width: 640px) 248px, 292px"
           onError={() => setPosterError(true)}
-          className={`object-cover object-center transition-transform duration-700 ${
-            !isVideo ? 'group-hover:scale-105' : ''
+          className={`object-cover object-center transition-transform duration-500 ${
+            !isVideo && isActive ? 'group-hover:scale-105' : ''
           }`}
         />
 
@@ -210,37 +202,41 @@ export function CommunityShowcaseCard({
                 poster={fallbackImage}
                 onError={() => setMediaError(true)}
                 className="relative z-10 w-full h-full object-cover"
-                preload={isActive || isHovered ? 'metadata' : 'none'}
+                preload={isActive ? 'metadata' : 'none'}
                 loop
                 muted={isMuted}
                 playsInline
                 crossOrigin="anonymous"
               />
-              {/* Stacked Top-Right Mute & Play Controls */}
+              {/* 44px touch-friendly top-right Mute & Play/Pause controls */}
               <div
-                className={`absolute top-3.5 right-3.5 z-30 flex flex-col gap-2 transition-opacity duration-300 ${
-                  isActive || isHovered ? 'opacity-100' : 'opacity-80 sm:opacity-0 sm:group-hover:opacity-100'
+                className={`absolute top-2.5 right-2.5 z-30 flex flex-col gap-1.5 transition-opacity duration-200 ${
+                  isActive ? 'opacity-100' : 'opacity-75 group-hover:opacity-100'
                 }`}
               >
                 <button
                   type="button"
                   aria-label={isMuted ? 'Unmute video' : 'Mute video'}
                   onClick={toggleMute}
-                  className="w-8 h-8 rounded-full bg-stone-950/65 hover:bg-stone-950/90 backdrop-blur-md text-white border border-white/15 flex items-center justify-center shadow-md transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="w-11 h-11 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
                 >
-                  {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  <span className="w-8 h-8 rounded-full bg-stone-950/70 hover:bg-stone-950/90 backdrop-blur-md text-white border border-white/20 flex items-center justify-center shadow-md">
+                    {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  </span>
                 </button>
                 <button
                   type="button"
                   aria-label={shouldPlay ? 'Pause video' : 'Play video'}
                   onClick={togglePlay}
-                  className="w-8 h-8 rounded-full bg-stone-950/65 hover:bg-stone-950/90 backdrop-blur-md text-white border border-white/15 flex items-center justify-center shadow-md transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="w-11 h-11 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
                 >
-                  {shouldPlay ? (
-                    <Pause className="w-3.5 h-3.5 fill-current" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                  )}
+                  <span className="w-8 h-8 rounded-full bg-stone-950/70 hover:bg-stone-950/90 backdrop-blur-md text-white border border-white/20 flex items-center justify-center shadow-md">
+                    {shouldPlay ? (
+                      <Pause className="w-3.5 h-3.5 fill-current" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                    )}
+                  </span>
                 </button>
               </div>
             </>
@@ -248,32 +244,26 @@ export function CommunityShowcaseCard({
         )}
 
         {isVideo && mediaError && (
-          <div className="absolute inset-0 z-20 bg-stone-950/55 flex flex-col items-center justify-center text-white/85 px-4 text-center gap-1.5">
+          <div className="absolute inset-0 z-20 bg-stone-950/55 flex flex-col items-center justify-center text-white/90 px-4 text-center gap-1.5">
             <VideoOff className="w-5 h-5 text-amber-300" />
             <span className="text-[11px] font-medium">Preview unavailable</span>
           </div>
         )}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent z-10 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent z-10 pointer-events-none" />
 
         {badgeText && (
           <div className="absolute bottom-3 left-3 right-3 z-20 pointer-events-none">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-950/70 backdrop-blur-md text-white text-[10px] font-semibold tracking-wide border border-white/15 max-w-full truncate">
-              <Sparkles className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-950/75 backdrop-blur-md text-white text-[10px] font-semibold tracking-wide border border-white/15 max-w-full truncate">
+              <Sparkles className="w-2.5 h-2.5 text-[#E6AD6E] shrink-0" />
               <span className="truncate">{badgeText}</span>
             </span>
           </div>
         )}
       </div>
 
-      {/* Warm Luxe Moon Product Card Footer — Cleanly Aligned Across All Cards */}
-      <div
-        className={`w-full rounded-b-2xl border border-t-0 px-3.5 py-3.5 space-y-3 transition-colors duration-300 ${
-          isActive
-            ? 'bg-[#F8F1EA] border-amber-300/60 shadow-lg'
-            : 'bg-[#FBF7F3] border-stone-200/80 shadow-sm'
-        }`}
-      >
+      {/* Fixed-Height Footer Bar: Name + Price always shown; active centered card exposes Add to Cart */}
+      <div className="w-full min-h-[122px] px-3.5 py-3 flex flex-col justify-between gap-2.5 border-t border-stone-200/70">
         {review.product ? (
           <>
             <div className="flex items-center gap-3 min-w-0">
@@ -300,39 +290,41 @@ export function CommunityShowcaseCard({
                     e.stopPropagation();
                     if (previewOnly) e.preventDefault();
                   }}
-                  className="block group/title rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                  className="block group/title rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
                 >
-                  <h3 className="text-[12.5px] font-medium text-stone-900 line-clamp-2 group-hover/title:text-amber-800 transition-colors leading-snug min-h-[2.15rem]">
+                  <h3 className="text-[12.5px] font-medium text-[#2E1F15] line-clamp-2 group-hover/title:text-amber-800 transition-colors leading-snug min-h-[2.15rem]">
                     {review.product.name}
                   </h3>
                 </Link>
-                <p className="text-xs text-stone-900 font-bold mt-0.5 tracking-tight">
+                <p className="text-xs text-[#2E1F15] font-bold mt-0.5 tracking-tight">
                   {formatCurrency(displayPrice, currencyCode)}
                 </p>
               </div>
             </div>
 
-            <div onClick={(e) => e.stopPropagation()}>
-              <QuickAddButton
-                product={review.product}
-                disabled={previewOnly || review.product.isAvailable === false}
-                label={
-                  review.product.variants && review.product.variants.length > 0
-                    ? 'Select option'
-                    : 'Add to cart'
-                }
-                showIcon={false}
-                className={`w-full py-2.5 rounded-full text-xs font-semibold tracking-wide transition-all border active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
-                  isActive
-                    ? 'bg-stone-900 text-white border-stone-900 hover:bg-amber-800 hover:border-amber-800'
-                    : 'bg-white text-stone-900 border-stone-900/80 hover:bg-stone-900 hover:text-white'
-                }`}
-              />
-            </div>
+            {isActive ? (
+              <div onClick={(e) => e.stopPropagation()}>
+                <QuickAddButton
+                  product={review.product}
+                  disabled={previewOnly || review.product.isAvailable === false}
+                  label={
+                    review.product.variants && review.product.variants.length > 0
+                      ? 'Select option'
+                      : 'Add to cart'
+                  }
+                  showIcon={false}
+                  className="w-full py-2.5 rounded-full text-xs font-semibold tracking-wide transition-all border active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed bg-[#2E1F15] text-[#FDFCFB] border-[#2E1F15] hover:bg-[#4A3222]"
+                />
+              </div>
+            ) : (
+              <div className="py-2 text-center text-[11px] font-semibold text-[#5C3A21]/75 tracking-wide border border-stone-200/80 rounded-full bg-white/70">
+                Tap to focus &amp; shop
+              </div>
+            )}
           </>
         ) : (
-          <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-stone-800 line-clamp-2 min-h-[2.15rem]">
+          <div className="space-y-2.5 flex flex-col justify-between flex-1">
+            <p className="text-xs font-semibold text-[#2E1F15] line-clamp-2 min-h-[2.15rem]">
               {review.title || review.caption || 'Luxe Moon Nano Botox 4-in-1 Routine'}
             </p>
             <Link
@@ -341,7 +333,7 @@ export function CommunityShowcaseCard({
                 e.stopPropagation();
                 if (previewOnly) e.preventDefault();
               }}
-              className="block w-full text-center py-2.5 rounded-full text-xs font-semibold border border-stone-900 text-stone-900 hover:bg-stone-900 hover:text-white transition-all bg-white"
+              className="block w-full text-center py-2.5 rounded-full text-xs font-semibold border border-[#2E1F15] text-[#2E1F15] hover:bg-[#2E1F15] hover:text-white transition-all bg-white"
             >
               Shop Routine
             </Link>
@@ -352,6 +344,15 @@ export function CommunityShowcaseCard({
   );
 }
 
+function isSectionVisiblePlayable(
+  override: boolean | null,
+  autoPlay: boolean,
+  canPlayInPage: boolean
+): boolean {
+  if (!canPlayInPage) return false;
+  return override !== null ? override : autoPlay;
+}
+
 const MemoizedCommunityVideoCard = React.memo(CommunityShowcaseCard);
 
 export function CommunitySlider({
@@ -359,20 +360,27 @@ export function CommunitySlider({
   currencyCode,
   sectionTitle,
   sectionSubtitle,
+  eyebrow,
 }: {
   reviews: CommunityReview[];
   currencyCode: 'USD' | 'NPR';
   sectionTitle?: string | null;
   sectionSubtitle?: string | null;
+  eyebrow?: string | null;
 }) {
   const sectionRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
-  const [isMobile, setIsMobile] = useState(false);
-  const [viewportWidth, setViewportWidth] = useState(0);
+  const dragStateRef = useRef<{ active: boolean; startX: number; scrollLeft: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    scrollLeft: 0,
+    moved: false,
+  });
+
   const [sectionInView, setSectionInView] = useState(false);
+  const [isTabVisible, setIsTabVisible] = useState(true);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const normalizedReviews = useMemo(
     () =>
@@ -407,7 +415,14 @@ export function CommunitySlider({
     return () => mq.removeEventListener('change', apply);
   }, []);
 
-  // Section-level IntersectionObserver pauses active video when user scrolls away
+  useEffect(() => {
+    const onVisibility = () => setIsTabVisible(document.visibilityState !== 'hidden');
+    onVisibility();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  // Section-level IntersectionObserver pauses active video when leaving viewport
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
@@ -421,156 +436,153 @@ export function CommunitySlider({
     return () => io.disconnect();
   }, []);
 
-  const CARD_WIDTH = isMobile ? 228 : 246;
-  const GAP = isMobile ? 16 : 20;
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-      setViewportWidth(window.innerWidth);
-    };
-    handleResize();
-    let resizeTimer: ReturnType<typeof setTimeout>;
-    const throttledResize = () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(handleResize, 150);
-    };
-    window.addEventListener('resize', throttledResize);
-    return () => {
-      window.removeEventListener('resize', throttledResize);
-      clearTimeout(resizeTimer);
-    };
-  }, []);
-
-  const shouldCenterGroup = useMemo(() => {
-    if (!viewportWidth) return true;
-    const totalContentWidth =
-      normalizedReviews.length * CARD_WIDTH + Math.max(0, normalizedReviews.length - 1) * GAP + 44;
-    return totalContentWidth <= viewportWidth - 48;
-  }, [normalizedReviews.length, CARD_WIDTH, GAP, viewportWidth]);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || shouldCenterGroup) return;
-    const centerTarget = el.querySelector(`[data-index="${defaultCenter}"]`) as HTMLElement | null;
-    if (centerTarget) {
-      el.scrollLeft = Math.max(
-        0,
-        centerTarget.offsetLeft - (el.clientWidth - centerTarget.clientWidth) / 2
-      );
-    }
-  }, [defaultCenter, shouldCenterGroup, viewportWidth]);
-
-  const centerCard = useCallback(
-    (idx: number) => {
-      setActiveIndex(idx);
-      const el = scrollRef.current?.querySelector(`[data-index="${idx}"]`) as HTMLElement | null;
-      if (el && !shouldCenterGroup) {
-        el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-      }
+  const scrollCardToCenter = useCallback(
+    (idx: number, instant = false) => {
+      const track = scrollRef.current;
+      if (!track) return;
+      const card = track.querySelector(`[data-index="${idx}"]`) as HTMLElement | null;
+      if (!card) return;
+      const targetLeft = card.offsetLeft - (track.clientWidth - card.clientWidth) / 2;
+      track.scrollTo({
+        left: Math.max(0, targetLeft),
+        behavior: instant || prefersReducedMotion ? 'auto' : 'smooth',
+      });
     },
-    [shouldCenterGroup]
+    [prefersReducedMotion]
   );
 
-  const updateScrollButtons = useCallback(() => {
-    if (!scrollRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
-    setCanScrollLeft(scrollLeft > 16);
-    setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 16);
-  }, []);
-
+  // Center the initial featured spotlight cleanly on first mount/resize
   useEffect(() => {
-    const el = scrollRef.current;
-    if (el) {
-      el.addEventListener('scroll', updateScrollButtons, { passive: true });
-      updateScrollButtons();
-    }
-    return () => el?.removeEventListener('scroll', updateScrollButtons);
-  }, [updateScrollButtons, normalizedReviews.length]);
+    scrollCardToCenter(defaultCenter, true);
+  }, [defaultCenter, scrollCardToCenter]);
 
-  useEffect(() => {
-    if (!scrollRef.current || shouldCenterGroup || !isMobile) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const nextIndex = Number((entry.target as HTMLElement).dataset.index);
-            setActiveIndex((prev) => (prev === nextIndex ? prev : nextIndex));
-          }
-        });
-      },
-      {
-        root: scrollRef.current,
-        rootMargin: '0px -45% 0px -45%',
-        threshold: 0,
+  const activateCard = useCallback(
+    (idx: number) => {
+      if (dragStateRef.current.moved) {
+        dragStateRef.current.moved = false;
+        return;
       }
-    );
+      const wrapped =
+        ((idx % normalizedReviews.length) + normalizedReviews.length) % normalizedReviews.length;
+      setActiveIndex(wrapped);
+      scrollCardToCenter(wrapped, false);
+    },
+    [normalizedReviews.length, scrollCardToCenter]
+  );
 
-    scrollRef.current.querySelectorAll('[data-card]').forEach((c) => observer.observe(c));
-    return () => observer.disconnect();
-  }, [isMobile, normalizedReviews, shouldCenterGroup]);
+  const stepCarousel = useCallback(
+    (dir: -1 | 1) => {
+      if (normalizedReviews.length <= 1) return;
+      const next =
+        ((activeIndex + dir) % normalizedReviews.length + normalizedReviews.length) %
+        normalizedReviews.length;
+      setActiveIndex(next);
+      scrollCardToCenter(next, false);
+    },
+    [activeIndex, normalizedReviews.length, scrollCardToCenter]
+  );
 
-  const scroll = (dir: 'left' | 'right') => {
-    if (!scrollRef.current) return;
-    const step = CARD_WIDTH + GAP;
-    scrollRef.current.scrollBy({ left: dir === 'left' ? -step : step, behavior: 'smooth' });
+  // Desktop drag-to-scroll without hijacking button clicks
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!scrollRef.current || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, a')) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.pageX,
+      scrollLeft: scrollRef.current.scrollLeft,
+      moved: false,
+    };
+    setIsDragging(true);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state.active || !scrollRef.current) return;
+    const dx = e.pageX - state.startX;
+    if (Math.abs(dx) > 6) {
+      state.moved = true;
+    }
+    scrollRef.current.scrollLeft = state.scrollLeft - dx;
+  };
+
+  const endMouseDrag = () => {
+    if (!dragStateRef.current.active) return;
+    dragStateRef.current.active = false;
+    setIsDragging(false);
+    setTimeout(() => {
+      dragStateRef.current.moved = false;
+    }, 50);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (normalizedReviews.length <= 1) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      stepCarousel(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      stepCarousel(1);
+    }
   };
 
   if (!normalizedReviews.length) return null;
 
   return (
     <section
+      id="community-showcase"
       ref={sectionRef}
+      role="region"
+      aria-roledescription="carousel"
       aria-label="Community Video Showcase"
-      className="w-full relative bg-[#FDFCFB] py-16 md:py-24 overflow-hidden border-y border-stone-200/60 scroll-mt-24"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      className="w-full relative bg-[#FDFCFB] lm-section-top pb-10 md:pb-12 overflow-hidden border-y border-stone-200/60 scroll-anchor focus:outline-none"
       style={{ isolation: 'isolate' }}
     >
-      <div className="max-w-7xl mx-auto px-6 text-center mb-10 md:mb-14 relative z-20 space-y-2.5">
-        <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-amber-700">
-          Community Showcase
+      <div className="lm-container text-center mb-[var(--space-heading)] relative z-20 space-y-2">
+        <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#A8611E]">
+          {eyebrow || 'Community Showcase'}
         </span>
-        <h2 className="text-3xl md:text-[42px] font-normal text-stone-900 tracking-tight font-serif leading-tight">
+        <h2 className="text-3xl md:text-[40px] font-normal text-[#2E1F15] tracking-tight font-serif leading-tight">
           {sectionTitle || 'Real People. Real Routines. Real Results.'}
         </h2>
-        <p className="text-stone-500 text-sm md:text-base max-w-xl mx-auto font-light">
+        <p className="text-[#5C3A21]/80 text-sm md:text-base max-w-xl mx-auto font-light">
           {sectionSubtitle || 'Discover how our community enjoys their favourite Luxe Moon products.'}
         </p>
       </div>
 
       <div className="relative max-w-[1440px] mx-auto">
-        {!shouldCenterGroup && (
-          <div className="hidden md:block absolute inset-y-0 left-0 right-0 px-4 pointer-events-none z-30">
+        {normalizedReviews.length > 1 && (
+          <>
             <button
               type="button"
-              aria-label="Scroll community stories left"
-              onClick={() => scroll('left')}
-              className={`absolute left-3 top-[42%] w-11 h-11 rounded-full bg-white/95 shadow-lg flex items-center justify-center hover:bg-stone-50 transition-all pointer-events-auto border border-stone-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
-                !canScrollLeft ? 'opacity-0 invisible' : 'opacity-100 visible'
-              }`}
+              aria-label="Previous community story"
+              onClick={() => stepCarousel(-1)}
+              className="flex items-center justify-center w-11 h-11 rounded-full bg-white/95 text-[#2E1F15] shadow-lg hover:bg-[#2E1F15] hover:text-white transition-all border border-stone-200 absolute left-2 sm:left-4 md:left-6 top-[40%] z-30 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
             >
-              <ChevronLeft className="w-5 h-5 text-stone-800" />
+              <ChevronLeft className="w-5 h-5" />
             </button>
             <button
               type="button"
-              aria-label="Scroll community stories right"
-              onClick={() => scroll('right')}
-              className={`absolute right-3 top-[42%] w-11 h-11 rounded-full bg-white/95 shadow-lg flex items-center justify-center hover:bg-stone-50 transition-all pointer-events-auto border border-stone-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
-                !canScrollRight ? 'opacity-0 invisible' : 'opacity-100 visible'
-              }`}
+              aria-label="Next community story"
+              onClick={() => stepCarousel(1)}
+              className="flex items-center justify-center w-11 h-11 rounded-full bg-white/95 text-[#2E1F15] shadow-lg hover:bg-[#2E1F15] hover:text-white transition-all border border-stone-200 absolute right-2 sm:right-4 md:right-6 top-[40%] z-30 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
             >
-              <ChevronRight className="w-5 h-5 text-stone-800" />
+              <ChevronRight className="w-5 h-5" />
             </button>
-          </div>
+          </>
         )}
 
         <div
           ref={scrollRef}
-          className={`flex items-end pb-6 px-5 md:px-10 no-scrollbar w-full overflow-x-auto relative z-10 snap-x snap-mandatory scroll-smooth ${
-            shouldCenterGroup ? 'justify-center' : 'justify-start'
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={endMouseDrag}
+          onMouseLeave={endMouseDrag}
+          className={`flex items-center py-6 sm:py-8 px-[max(24px,calc(50%-124px))] sm:px-[max(40px,calc(50%-136px))] lg:px-[max(48px,calc(50%-146px))] gap-3 sm:gap-5 no-scrollbar w-full overflow-x-auto relative z-10 snap-x snap-mandatory lm-track-mask ${
+            isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
           }`}
-          style={{
-            gap: `${GAP}px`,
-          }}
+          style={{ scrollBehavior: prefersReducedMotion ? 'auto' : 'smooth' }}
         >
           {normalizedReviews.map((review, i) => (
             <div
@@ -583,13 +595,35 @@ export function CommunitySlider({
                 review={review}
                 isActive={activeIndex === i}
                 sectionInView={sectionInView}
+                isTabVisible={isTabVisible}
                 prefersReducedMotion={prefersReducedMotion}
-                onActivate={() => centerCard(i)}
+                onActivate={() => activateCard(i)}
                 currencyCode={currencyCode}
               />
             </div>
           ))}
         </div>
+
+        {normalizedReviews.length > 1 && (
+          <div className="flex justify-center items-center gap-1.5 mt-1" aria-label="Community story indicator">
+            {normalizedReviews.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-label={`Focus story ${i + 1}`}
+                aria-current={i === activeIndex ? 'true' : undefined}
+                onClick={() => activateCard(i)}
+                className="py-2 px-0.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
+              >
+                <span
+                  className={`block rounded-full transition-all duration-300 ${
+                    i === activeIndex ? 'w-6 h-1 bg-[#C68A3C]' : 'w-2.5 h-1 bg-stone-300 hover:bg-stone-500'
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

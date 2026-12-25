@@ -56,7 +56,7 @@
 
 | Item | Status | Notes / Action Required |
 |---|---|---|
-| Remote schema sync (`ShoppableVideo` + `HomepageContent.communityTitle`/`communitySubtitle`) | NEEDS ATTENTION | Apply `npx prisma db push --accept-data-loss=false && node scripts/apply-trgm-indexes.js` against production `DIRECT_URL` (`db.prisma.io`) during release |
+| Remote schema sync (`ShoppableVideo`, `heroAutoplayMs`, `sectionsConfig`, `communityTitle`) | NEEDS ATTENTION | Apply `npx prisma db push --accept-data-loss=false && node scripts/apply-trgm-indexes.js` against production `DIRECT_URL` (`db.prisma.io`) when pushing release |
 | `DATABASE_URL` & `DIRECT_URL` (pooled vs direct Postgres URLs) | NEEDS ATTENTION | Set both in Amplify environment variables (pooled for runtime, direct for Prisma migrations) |
 | Strong random `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` in Amplify | NEEDS ATTENTION | Set unique production secrets in AWS Amplify Console per branch (`luxemoonNepal`) |
 | `NEXT_PUBLIC_SITE_URL` matching live domain | NEEDS ATTENTION | Required so `assertSameOrigin`, metadata URLs, sitemap & robots match production origin |
