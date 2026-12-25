@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Loader2, Plus, X, MoveUp, MoveDown, Save, Megaphone, Monitor, Image as ImageIcon } from 'lucide-react';
+import Link from 'next/link';
+import { Loader2, Plus, X, MoveUp, MoveDown, Save, Megaphone, Monitor, Image as ImageIcon, Video, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { getHomepageContent, updateHomepageContent } from '../actions';
 import { ImageUpload } from '@/components/admin/ImageUpload';
@@ -50,6 +51,10 @@ export default function HomepageManager() {
     const [communityReviews, setCommunityReviews] = useState<CommunityReview[]>([]);
     const [noticeBar, setNoticeBar] = useState({ text: '', enabled: false, still: false });
     const [heritage, setHeritage] = useState({ subtitle: '', title: '', body: '' });
+    const [communityHeading, setCommunityHeading] = useState({
+        title: 'Real People. Real Routines. Real Results.',
+        subtitle: 'Discover how our community enjoys their favourite Luxe Moon products.',
+    });
 
     useEffect(() => {
         fetchContent();
@@ -73,6 +78,12 @@ export default function HomepageManager() {
                     enabled: data.noticeBarEnabled || false,
                     still: (data as any).noticeBarStill || false,
                 });
+                setCommunityHeading({
+                    title: (data as any).communityTitle || 'Real People. Real Routines. Real Results.',
+                    subtitle:
+                        (data as any).communitySubtitle ||
+                        'Discover how our community enjoys their favourite Luxe Moon products.',
+                });
             }
         } catch (e) {
             toast.error('Failed to load homepage content');
@@ -93,6 +104,8 @@ export default function HomepageManager() {
             heritageSubtitle: heritage.subtitle,
             heritageTitle: heritage.title,
             heritageBody: heritage.body,
+            communityTitle: communityHeading.title,
+            communitySubtitle: communityHeading.subtitle,
             communityReviews,
         });
         if (res.success) {
@@ -321,14 +334,51 @@ export default function HomepageManager() {
 
             {/* Community Reviews */}
             <section className="space-y-4">
+                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 className="font-serif text-lg font-bold text-stone-900 flex items-center gap-2">
+                            <Video className="w-5 h-5 text-amber-700" />
+                            Dedicated Video Showcase Manager
+                        </h3>
+                        <p className="text-xs text-stone-600 mt-1">
+                            Manage published/draft vertical 9:16 videos, poster thumbnails, ordering, and live card previews in the dedicated Video Showcase console.
+                        </p>
+                    </div>
+                    <Link
+                        href="/admin/videos"
+                        className="px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold hover:bg-stone-800 inline-flex items-center gap-2 whitespace-nowrap"
+                    >
+                        Open Video Showcase <ArrowRight className="w-4 h-4" />
+                    </Link>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white p-5 rounded-2xl border border-stone-200">
+                    <div>
+                        <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Community Section Title</label>
+                        <input
+                            className="w-full p-2.5 border border-stone-200 rounded-lg text-sm"
+                            value={communityHeading.title}
+                            onChange={(e) => setCommunityHeading({ ...communityHeading, title: e.target.value })}
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Community Section Subtitle</label>
+                        <input
+                            className="w-full p-2.5 border border-stone-200 rounded-lg text-sm"
+                            value={communityHeading.subtitle}
+                            onChange={(e) => setCommunityHeading({ ...communityHeading, subtitle: e.target.value })}
+                        />
+                    </div>
+                </div>
+
                 <div className="flex flex-wrap justify-between items-center gap-3">
                     <div>
                         <h2 className="text-xl font-serif font-bold text-stone-900 flex items-center gap-2">
                             <ImageIcon className="text-stone-400 w-5 h-5" />
-                            Loved by the Community (Video &amp; Routine Reels)
+                            Fallback Community Carousel Items
                         </h2>
                         <p className="text-xs text-stone-500 mt-0.5">
-                            Upload vertical 9:16 videos (.mp4, .mov, .webm) or portrait photos and link each card to a Luxe Moon product.
+                            Used if no published items exist in Video Showcase. For drafts, posters, and pagination, use Video Showcase above.
                         </p>
                     </div>
                     <button

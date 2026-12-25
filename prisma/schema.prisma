@@ -130,6 +130,7 @@ model Product {
 
   reviews         Review[]
   transformations Transformation[]
+  shoppableVideos ShoppableVideo[]
   orderItems      OrderItem[]
   inventoryLogs   InventoryLog[]
   wishlistedBy    WishlistItem[]
@@ -522,8 +523,37 @@ model HomepageContent {
   heritageTitle     String? @default("Honoring the Art of Korean Cosmetics.")
   heritageBody      String? @db.Text @default("Luxe Moon brings the sophisticated tradition of Korean beauty innovation to you. Our formulas combine ancient botanical wisdom with modern technology, delivering professional salon results in the comfort of your home.")
   
-  // Community Influencer Config
-  communityReviews  Json    @default("[]") // Array of { mediaUrl, mediaType: "video"|"image", productId }
+  // Community Influencer & Video Showcase Config
+  communityTitle    String? @default("Real People. Real Routines. Real Results.")
+  communitySubtitle String? @default("Discover how our community enjoys their favourite Luxe Moon products.")
+  communityReviews  Json    @default("[]") // Legacy fallback: Array of { mediaUrl, mediaType: "video"|"image", productId }
+}
+
+model ShoppableVideo {
+  id              String   @id @default(cuid())
+  title           String
+  description     String?  @db.Text
+  videoUrl        String
+  videoPublicId   String?
+  posterUrl       String?
+  posterPublicId  String?
+  creatorName     String?
+  caption         String?
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sortOrder       Int      @default(0)
+  isPublished     Boolean  @default(false)
+  isFeatured      Boolean  @default(false)
+  durationSeconds Float?
+  width           Int?
+  height          Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([isPublished, sortOrder, createdAt])
+  @@index([isPublished, isFeatured, sortOrder])
+  @@index([productId])
+  @@index([createdAt, id])
 }
 
 model NotificationTemplate {

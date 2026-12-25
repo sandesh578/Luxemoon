@@ -21,6 +21,7 @@ import {
   ClipboardList,
   ExternalLink,
   Boxes,
+  Video,
 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 
@@ -56,6 +57,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <NavItem href="/admin/transformations" icon={<Shield />} label="Results" onClick={() => setMobileMenuOpen(false)} pathname={pathname} />
       <NavItem href="/admin/customers" icon={<UserX />} label="Blacklist" onClick={() => setMobileMenuOpen(false)} pathname={pathname} />
       <NavItem href="/admin/users" icon={<Users />} label="Users" onClick={() => setMobileMenuOpen(false)} pathname={pathname} />
+      <NavItem href="/admin/videos" icon={<Video />} label="Video Showcase" onClick={() => setMobileMenuOpen(false)} pathname={pathname} />
       <NavItem href="/admin/homepage" icon={<Home />} label="Homepage" onClick={() => setMobileMenuOpen(false)} pathname={pathname} />
       <NavItem href="/admin/audit" icon={<ClipboardList />} label="Audit Log" onClick={() => setMobileMenuOpen(false)} pathname={pathname} />
       <NavItem href="/admin/settings" icon={<Settings />} label="Settings" onClick={() => setMobileMenuOpen(false)} pathname={pathname} />

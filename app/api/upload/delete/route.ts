@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyAdmin } from '@/lib/auth';
-import { getCloudinary } from '@/lib/cloudinary';
 import { logger } from '@/lib/logger';
 import { assertSameOrigin } from '@/lib/security';
+import { deleteCloudinaryAssetIfUnused } from '@/lib/media-cleanup';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,6 +18,8 @@ const DeleteUploadSchema = z.object({
       message: 'publicId must belong to the luxemoon upload namespace.',
     }),
   resourceType: z.enum(['image', 'video']).optional(),
+  assetUrl: z.string().trim().max(1000).optional(),
+  excludeShoppableVideoId: z.string().trim().max(100).optional(),
 });
 
 export async function POST(req: Request) {
@@ -36,34 +38,28 @@ export async function POST(req: Request) {
       );
     }
 
-    const cloudinary = getCloudinary();
-    if (!cloudinary) {
-      return NextResponse.json({ error: 'Cloudinary is not configured.' }, { status: 500 });
-    }
-
-    const requestedType = parsed.data.resourceType || 'image';
-    let result = await cloudinary.uploader.destroy(parsed.data.publicId, {
-      invalidate: true,
-      resource_type: requestedType,
+    const result = await deleteCloudinaryAssetIfUnused({
+      publicId: parsed.data.publicId,
+      url: parsed.data.assetUrl,
+      resourceType: parsed.data.resourceType,
+      excludeShoppableVideoId: parsed.data.excludeShoppableVideoId,
     });
 
-    // If caller didn't pass resourceType and image returned not_found, retry as video
-    if (!parsed.data.resourceType && result.result === 'not_found') {
-      const videoResult = await cloudinary.uploader.destroy(parsed.data.publicId, {
-        invalidate: true,
-        resource_type: 'video',
+    if (result.skipped) {
+      return NextResponse.json({
+        success: true,
+        deleted: false,
+        skipped: true,
+        reason: result.reason,
+        references: result.references ?? 0,
       });
-      if (videoResult.result === 'ok') {
-        result = videoResult;
-      }
     }
 
-    if (result.result === 'ok' || result.result === 'not_found') {
-      return NextResponse.json({ success: true, result });
+    if (result.deleted) {
+      return NextResponse.json({ success: true, deleted: true });
     }
 
-    logger.error('Cloudinary delete error', result);
-    return NextResponse.json({ error: 'Failed to delete from Cloudinary' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to delete asset from Cloudinary' }, { status: 500 });
   } catch (error) {
     if (error instanceof Error && error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

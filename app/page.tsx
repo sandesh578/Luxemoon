@@ -96,7 +96,7 @@ const getCachedHomepageData = unstable_cache(
       )
     );
 
-    const [targetedProductsRaw, bestsellerFallbackRaw] = await Promise.all([
+    const [targetedProductsRaw, bestsellerFallbackRaw, publishedShoppableVideosRaw] = await Promise.all([
       prisma.product.findMany({
         where: {
           ...visibleStorefrontProductWhere,
@@ -122,6 +122,17 @@ const getCachedHomepageData = unstable_cache(
         orderBy: [{ totalOrdersCount: 'desc' }, { createdAt: 'desc' }] as any,
         take: 12,
       }) as unknown as Promise<StorefrontProductRecord[]>,
+      prisma.shoppableVideo.findMany({
+        where: {
+          isPublished: true,
+          product: { is: visibleStorefrontProductWhere },
+        },
+        orderBy: [{ sortOrder: 'asc' }, { isFeatured: 'desc' }, { createdAt: 'desc' }],
+        take: 24,
+        include: {
+          product: { select: storefrontProductSelect as any },
+        },
+      }),
     ]);
 
     const serializedProducts = new Map<string, StorefrontProduct>();
@@ -154,6 +165,32 @@ const getCachedHomepageData = unstable_cache(
       .slice(0, Math.max(0, 4 - manualBestSellers.length));
     const bestSellers = [...manualBestSellers, ...bestsellerFallback];
 
+    const dedicatedVideoItems = publishedShoppableVideosRaw.map((video) => {
+      const serialized = serializeStorefrontProduct(
+        video.product as unknown as StorefrontProductRecord,
+        config
+      );
+      return {
+        id: video.id,
+        title: video.title,
+        description: video.description,
+        mediaUrl: video.videoUrl,
+        mediaType: 'video' as const,
+        posterUrl: video.posterUrl,
+        creatorName: video.creatorName,
+        caption: video.caption || video.title,
+        productId: serialized.id,
+        isFeatured: video.isFeatured,
+        product: {
+          ...serialized,
+          image:
+            serialized.images[0] ||
+            'https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?q=80&w=200',
+          isAvailable: serialized.stock > 0,
+        },
+      };
+    });
+
     const configuredReviews = communityReviewsRaw
       .filter((review) => Boolean(review?.mediaUrl))
       .map((review) => {
@@ -167,6 +204,7 @@ const getCachedHomepageData = unstable_cache(
             image:
               product.images[0] ||
               'https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?q=80&w=200',
+            isAvailable: product.stock > 0,
           },
         };
       })
@@ -195,13 +233,18 @@ const getCachedHomepageData = unstable_cache(
           product: {
             ...product,
             image: primaryImage,
+            isAvailable: product.stock > 0,
           },
         };
       })
       .filter((review): review is NonNullable<typeof review> => Boolean(review));
 
     const fullCommunityReviews =
-      configuredReviews.length > 0 ? configuredReviews : defaultShowcaseReviews;
+      dedicatedVideoItems.length > 0
+        ? dedicatedVideoItems
+        : configuredReviews.length > 0
+          ? configuredReviews
+          : defaultShowcaseReviews;
 
     return {
       content,
@@ -210,6 +253,8 @@ const getCachedHomepageData = unstable_cache(
       bestSellers,
       nanoplastiaProducts,
       communityReviews: fullCommunityReviews,
+      communityTitle: (content as { communityTitle?: string | null } | null)?.communityTitle ?? null,
+      communitySubtitle: (content as { communitySubtitle?: string | null } | null)?.communitySubtitle ?? null,
       currencyCode: config.currencyCode,
       storeName: config.storeName,
       whatsappNumber: config.whatsappNumber,
@@ -220,8 +265,8 @@ const getCachedHomepageData = unstable_cache(
       estimatedDeliveryOutside: config.estimatedDeliveryOutside,
     } as const;
   },
-  ['home-page-data-v4'], // Bumped cache key
-  { tags: ['products', 'homepage-content', 'config'], revalidate: 300 }
+  ['home-page-data-v5'],
+  { tags: ['products', 'homepage-content', 'shoppable-videos', 'config'], revalidate: 300 }
 );
 
 // ─── Skeleton: shown while HomeContent is streaming in ───────────────────────
@@ -277,6 +322,8 @@ async function HomeContent({ locale }: { locale: Locale }) {
     bestSellers,
     nanoplastiaProducts,
     communityReviews,
+    communityTitle,
+    communitySubtitle,
     currencyCode: cachedCurrencyCode,
     storeName,
     whatsappNumber,
@@ -541,10 +588,15 @@ async function HomeContent({ locale }: { locale: Locale }) {
         </AnimateIn>
       )}
 
-      {/* 9. Loved by Community */}
+      {/* 9. Shoppable Community Video Showcase */}
       {communityReviews && communityReviews.length > 0 && (
         <section className="bg-[#FDFCFB]">
-          <CommunitySlider reviews={communityReviews as any} currencyCode={currencyCode} />
+          <CommunitySlider
+            reviews={communityReviews as any}
+            currencyCode={currencyCode}
+            sectionTitle={communityTitle}
+            sectionSubtitle={communitySubtitle}
+          />
         </section>
       )}
 

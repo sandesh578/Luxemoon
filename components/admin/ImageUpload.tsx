@@ -4,20 +4,32 @@ import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { Upload, X, Loader2, ImagePlus } from 'lucide-react';
 import Image from 'next/image';
+import { inspectImageMagicBytes } from '@/lib/video-file-validation';
 
 interface ImageUploadProps {
     images: string[];
     onChange: (images: string[]) => void;
     maxImages?: number;
     folder?: string;
+    excludeShoppableVideoId?: string;
 }
 
-export function ImageUpload({ images, onChange, maxImages = 5, folder = 'luxemoon/products' }: ImageUploadProps) {
+export function ImageUpload({
+    images,
+    onChange,
+    maxImages = 5,
+    folder = 'luxemoon/products',
+    excludeShoppableVideoId,
+}: ImageUploadProps) {
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState('');
 
     const normalizedFolder = folder.toLowerCase();
-    const context = normalizedFolder.includes('logo') || normalizedFolder.includes('brand') ? 'logos' : 'products';
+    const context = normalizedFolder.includes('logo') || normalizedFolder.includes('brand')
+        ? 'logos'
+        : normalizedFolder.includes('poster')
+            ? 'posters'
+            : 'products';
 
     const onDrop = useCallback(async (acceptedFiles: File[]) => {
         if (images.length + acceptedFiles.length > maxImages) {
@@ -29,6 +41,14 @@ export function ImageUpload({ images, onChange, maxImages = 5, folder = 'luxemoo
         setUploading(true);
 
         try {
+            // Verify real binary magic bytes before obtaining signed upload token
+            for (const file of acceptedFiles) {
+                const check = await inspectImageMagicBytes(file, context === 'logos');
+                if (!check.valid) {
+                    throw new Error(check.reason || 'Invalid image file.');
+                }
+            }
+
             // 1. Get signature from our secure backend
             const sigRes = await fetch('/api/upload', {
                 method: 'POST',
@@ -51,14 +71,16 @@ export function ImageUpload({ images, onChange, maxImages = 5, folder = 'luxemoo
 
             // 2. Upload directly to Cloudinary
             const newUrls = await Promise.all(acceptedFiles.map(async (file) => {
+                if (file.size > maxFileSize) {
+                    throw new Error(`Image "${file.name}" exceeds ${(maxFileSize / (1024 * 1024)).toFixed(0)}MB limit.`);
+                }
                 const formData = new FormData();
                 formData.append('file', file);
                 formData.append('api_key', apiKey);
-                formData.append('timestamp', timestamp);
+                formData.append('timestamp', String(timestamp));
                 formData.append('signature', signature);
                 formData.append('folder', signedFolder);
                 formData.append('allowed_formats', Array.isArray(allowedFormats) ? allowedFormats.join(',') : '');
-                formData.append('max_file_size', String(maxFileSize));
 
                 const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`, {
                     method: 'POST',
@@ -119,7 +141,12 @@ export function ImageUpload({ images, onChange, maxImages = 5, folder = 'luxemoo
                     await fetch('/api/upload/delete', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ publicId })
+                        body: JSON.stringify({
+                            publicId,
+                            resourceType: 'image',
+                            assetUrl: urlToRemove,
+                            ...(excludeShoppableVideoId ? { excludeShoppableVideoId } : {}),
+                        })
                     });
                 }
             }

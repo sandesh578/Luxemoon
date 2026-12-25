@@ -21,6 +21,8 @@ import { normalizeNepalPhone, isValidNepalMobile } from '@/lib/nepal-validation'
 import { calculateDiscountedPrice } from '@/lib/settings';
 import { sanitizeWhatsAppTemplatesInput } from '@/lib/whatsapp';
 import { sanitizeExternalHref } from '@/lib/security';
+import { extractCloudinaryPublicId, sanitizePlainText } from '@/lib/upload-config';
+import { deleteCloudinaryAssetIfUnused } from '@/lib/media-cleanup';
 
 const roundTwoDecimals = (value: number) => Math.round(value * 100) / 100;
 
@@ -1880,6 +1882,15 @@ export async function updateHomepageContent(
             };
           })
       : [];
+    const cleanCommunityTitle =
+      data.communityTitle !== undefined
+        ? sanitizePlainText(data.communityTitle, 120) || 'Real People. Real Routines. Real Results.'
+        : undefined;
+    const cleanCommunitySubtitle =
+      data.communitySubtitle !== undefined
+        ? sanitizePlainText(data.communitySubtitle, 240) ||
+          'Discover how our community enjoys their favourite Luxe Moon products.'
+        : undefined;
     await prisma.homepageContent.upsert({
       where: { id: 1 },
       update: {
@@ -1892,6 +1903,8 @@ export async function updateHomepageContent(
         heritageSubtitle: data.heritageSubtitle !== undefined ? data.heritageSubtitle : undefined,
         heritageTitle: data.heritageTitle !== undefined ? data.heritageTitle : undefined,
         heritageBody: data.heritageBody !== undefined ? data.heritageBody : undefined,
+        ...(cleanCommunityTitle !== undefined ? { communityTitle: cleanCommunityTitle } : {}),
+        ...(cleanCommunitySubtitle !== undefined ? { communitySubtitle: cleanCommunitySubtitle } : {}),
         communityReviews: sanitizedCommunityReviews,
       },
       create: {
@@ -1905,6 +1918,9 @@ export async function updateHomepageContent(
         heritageSubtitle: data.heritageSubtitle || 'OUR HERITAGE',
         heritageTitle: data.heritageTitle || 'Honoring the Art of Korean Cosmetics.',
         heritageBody: data.heritageBody || '',
+        communityTitle: cleanCommunityTitle || 'Real People. Real Routines. Real Results.',
+        communitySubtitle:
+          cleanCommunitySubtitle || 'Discover how our community enjoys their favourite Luxe Moon products.',
         communityReviews: sanitizedCommunityReviews,
       },
     });
@@ -1915,9 +1931,12 @@ export async function updateHomepageContent(
       entityId: '1',
     });
     invalidateSiteConfig();
-  revalidatePath('/', 'layout');
+    revalidateTag('shoppable-videos');
+    revalidateTag('homepage-content');
+    revalidatePath('/', 'layout');
     revalidatePath('/');
     revalidatePath('/admin/homepage');
+    revalidatePath('/admin/videos');
     return { success: true };
   } catch (error) {
     logger.error('Failed to update homepage content', error);
@@ -2650,6 +2669,427 @@ export async function importProductsCsv(
   } catch (error) {
     logger.error('CSV import failed', error);
     return { success: false, error: 'Failed to import CSV products. Check file formatting and uniqueness.' };
+  }
+}
+
+// ─── Shoppable Video Showcase Admin Operations ────────────────────────────────
+
+const ShoppableVideoSchema = z.object({
+  title: z.string().trim().min(2, 'Title must be at least 2 characters').max(120),
+  description: z.string().trim().max(500).optional().nullable(),
+  videoUrl: z.string().trim().min(1, 'Video URL is required').max(1000),
+  posterUrl: z.string().trim().max(1000).optional().nullable(),
+  creatorName: z.string().trim().max(60).optional().nullable(),
+  caption: z.string().trim().max(120).optional().nullable(),
+  productId: z.string().trim().min(1, 'Linked Luxe Moon product is required'),
+  sortOrder: z.coerce.number().int().min(0).max(10000).default(0),
+  isPublished: z.boolean().default(false),
+  isFeatured: z.boolean().default(false),
+  durationSeconds: z.coerce.number().min(0).max(600).optional().nullable(),
+  width: z.coerce.number().int().min(0).max(8000).optional().nullable(),
+  height: z.coerce.number().int().min(0).max(8000).optional().nullable(),
+});
+
+function invalidateShoppableVideoCaches() {
+  invalidateSiteConfig();
+  revalidateTag('shoppable-videos');
+  revalidateTag('homepage-content');
+  revalidatePath('/');
+  revalidatePath('/admin/videos');
+}
+
+export async function updateCommunityShowcaseHeading(input: {
+  communityTitle: string;
+  communitySubtitle: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const admin = await verifyAdmin();
+  try {
+    const communityTitle =
+      sanitizePlainText(input.communityTitle, 120) || 'Real People. Real Routines. Real Results.';
+    const communitySubtitle =
+      sanitizePlainText(input.communitySubtitle, 240) ||
+      'Discover how our community enjoys their favourite Luxe Moon products.';
+
+    await prisma.homepageContent.upsert({
+      where: { id: 1 },
+      update: { communityTitle, communitySubtitle },
+      create: {
+        id: 1,
+        heroSlides: [],
+        banners: [],
+        promotionalImages: [],
+        communityTitle,
+        communitySubtitle,
+        communityReviews: [],
+      },
+    });
+
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: 'COMMUNITY_HEADING_UPDATED',
+      entityType: 'HomepageContent',
+      entityId: '1',
+      details: { communityTitle },
+    });
+
+    invalidateShoppableVideoCaches();
+    return { success: true };
+  } catch (error) {
+    logger.error('Failed to update community showcase heading', error);
+    return { success: false, error: 'Failed to save section heading.' };
+  }
+}
+
+export async function listAdminShoppableVideos(params?: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: 'ALL' | 'PUBLISHED' | 'DRAFT' | 'FEATURED';
+}) {
+  await verifyAdmin();
+  const page = Math.max(1, params?.page || 1);
+  const pageSize = Math.min(50, Math.max(1, params?.pageSize || 15));
+  const search = (params?.search || '').trim();
+  const status = params?.status || 'ALL';
+
+  const where: Prisma.ShoppableVideoWhereInput = {
+    ...(status === 'PUBLISHED' ? { isPublished: true } : {}),
+    ...(status === 'DRAFT' ? { isPublished: false } : {}),
+    ...(status === 'FEATURED' ? { isFeatured: true } : {}),
+    ...(search
+      ? {
+          OR: [
+            { title: { contains: search, mode: 'insensitive' } },
+            { creatorName: { contains: search, mode: 'insensitive' } },
+            { caption: { contains: search, mode: 'insensitive' } },
+            { product: { name: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  };
+
+  const [totalCount, rows, publishedCount, draftCount, featuredCount] = await Promise.all([
+    prisma.shoppableVideo.count({ where }),
+    prisma.shoppableVideo.findMany({
+      where,
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        product: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            images: true,
+            priceInside: true,
+            priceOutside: true,
+            stock: true,
+            isActive: true,
+            isArchived: true,
+            isDraft: true,
+            isDeleted: true,
+            variants: true,
+          },
+        },
+      },
+    }),
+    prisma.shoppableVideo.count({ where: { isPublished: true } }),
+    prisma.shoppableVideo.count({ where: { isPublished: false } }),
+    prisma.shoppableVideo.count({ where: { isFeatured: true } }),
+  ]);
+
+  return {
+    videos: rows.map((row) => ({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      product: {
+        ...row.product,
+        priceInside: decimalToNumber(row.product.priceInside),
+        priceOutside: decimalToNumber(row.product.priceOutside),
+      },
+    })),
+    totalCount,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    stats: {
+      total: publishedCount + draftCount,
+      published: publishedCount,
+      drafts: draftCount,
+      featured: featuredCount,
+    },
+  };
+}
+
+export async function createShoppableVideo(
+  rawInput: unknown
+): Promise<{ success: boolean; id?: string; error?: string }> {
+  const admin = await verifyAdmin();
+  let parsedData: z.infer<typeof ShoppableVideoSchema>;
+  try {
+    parsedData = ShoppableVideoSchema.parse(rawInput);
+  } catch (err) {
+    const msg =
+      err instanceof z.ZodError ? err.errors[0]?.message || 'Invalid video payload' : 'Invalid video input';
+    return { success: false, error: msg };
+  }
+
+  const safeVideoUrl = sanitizeExternalHref(parsedData.videoUrl);
+  if (!safeVideoUrl) {
+    return { success: false, error: 'Video URL must use a valid http(s) or relative path.' };
+  }
+  const safePosterUrl = parsedData.posterUrl ? sanitizeExternalHref(parsedData.posterUrl) : null;
+  if (parsedData.posterUrl && !safePosterUrl) {
+    return { success: false, error: 'Poster URL must use a valid http(s) or relative path.' };
+  }
+
+  try {
+    const product = await prisma.product.findFirst({
+      where: { id: parsedData.productId, isDeleted: false },
+      select: { id: true, name: true },
+    });
+    if (!product) {
+      return { success: false, error: 'Selected product does not exist or has been deleted.' };
+    }
+
+    const created = await prisma.shoppableVideo.create({
+      data: {
+        title: sanitizePlainText(parsedData.title, 120) || 'Luxe Moon Video Reel',
+        description: sanitizePlainText(parsedData.description, 500),
+        videoUrl: safeVideoUrl,
+        videoPublicId: extractCloudinaryPublicId(safeVideoUrl),
+        posterUrl: safePosterUrl,
+        posterPublicId: extractCloudinaryPublicId(safePosterUrl),
+        creatorName: sanitizePlainText(parsedData.creatorName, 60),
+        caption: sanitizePlainText(parsedData.caption, 120),
+        productId: product.id,
+        sortOrder: parsedData.sortOrder,
+        isPublished: parsedData.isPublished,
+        isFeatured: parsedData.isFeatured,
+        durationSeconds: parsedData.durationSeconds ?? null,
+        width: parsedData.width ?? null,
+        height: parsedData.height ?? null,
+      },
+    });
+
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: 'SHOPPABLE_VIDEO_CREATED',
+      entityType: 'ShoppableVideo',
+      entityId: created.id,
+      details: { title: created.title, productId: product.id, isPublished: created.isPublished },
+    });
+
+    invalidateShoppableVideoCaches();
+    return { success: true, id: created.id };
+  } catch (error) {
+    logger.error('Failed to create shoppable video', error);
+    // Clean up orphaned Cloudinary uploads if DB persistence failed
+    await deleteCloudinaryAssetIfUnused({ url: safeVideoUrl, resourceType: 'video' }).catch(() => {});
+    if (safePosterUrl) {
+      await deleteCloudinaryAssetIfUnused({ url: safePosterUrl, resourceType: 'image' }).catch(() => {});
+    }
+    return { success: false, error: 'Failed to save video showcase item.' };
+  }
+}
+
+export async function updateShoppableVideo(
+  id: string,
+  rawInput: unknown
+): Promise<{ success: boolean; error?: string }> {
+  const admin = await verifyAdmin();
+  if (!id || typeof id !== 'string') {
+    return { success: false, error: 'Video ID is required.' };
+  }
+
+  let parsedData: z.infer<typeof ShoppableVideoSchema>;
+  try {
+    parsedData = ShoppableVideoSchema.parse(rawInput);
+  } catch (err) {
+    const msg =
+      err instanceof z.ZodError ? err.errors[0]?.message || 'Invalid video payload' : 'Invalid video input';
+    return { success: false, error: msg };
+  }
+
+  const safeVideoUrl = sanitizeExternalHref(parsedData.videoUrl);
+  if (!safeVideoUrl) {
+    return { success: false, error: 'Video URL must use a valid http(s) or relative path.' };
+  }
+  const safePosterUrl = parsedData.posterUrl ? sanitizeExternalHref(parsedData.posterUrl) : null;
+  if (parsedData.posterUrl && !safePosterUrl) {
+    return { success: false, error: 'Poster URL must use a valid http(s) or relative path.' };
+  }
+
+  try {
+    const [existing, product] = await Promise.all([
+      prisma.shoppableVideo.findUnique({ where: { id } }),
+      prisma.product.findFirst({
+        where: { id: parsedData.productId, isDeleted: false },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!existing) {
+      return { success: false, error: 'Shoppable video not found.' };
+    }
+    if (!product) {
+      return { success: false, error: 'Selected product does not exist or has been deleted.' };
+    }
+
+    const updated = await prisma.shoppableVideo.update({
+      where: { id },
+      data: {
+        title: sanitizePlainText(parsedData.title, 120) || existing.title,
+        description: sanitizePlainText(parsedData.description, 500),
+        videoUrl: safeVideoUrl,
+        videoPublicId: extractCloudinaryPublicId(safeVideoUrl),
+        posterUrl: safePosterUrl,
+        posterPublicId: extractCloudinaryPublicId(safePosterUrl),
+        creatorName: sanitizePlainText(parsedData.creatorName, 60),
+        caption: sanitizePlainText(parsedData.caption, 120),
+        productId: product.id,
+        sortOrder: parsedData.sortOrder,
+        isPublished: parsedData.isPublished,
+        isFeatured: parsedData.isFeatured,
+        durationSeconds:
+          parsedData.durationSeconds !== undefined ? parsedData.durationSeconds : existing.durationSeconds,
+        width: parsedData.width !== undefined ? parsedData.width : existing.width,
+        height: parsedData.height !== undefined ? parsedData.height : existing.height,
+      },
+    });
+
+    // Clean up replaced Cloudinary assets only if unreferenced elsewhere
+    if (existing.videoUrl !== safeVideoUrl) {
+      await deleteCloudinaryAssetIfUnused({
+        publicId: existing.videoPublicId,
+        url: existing.videoUrl,
+        resourceType: 'video',
+        excludeShoppableVideoId: id,
+      }).catch(() => {});
+    }
+    if (existing.posterUrl && existing.posterUrl !== safePosterUrl) {
+      await deleteCloudinaryAssetIfUnused({
+        publicId: existing.posterPublicId,
+        url: existing.posterUrl,
+        resourceType: 'image',
+        excludeShoppableVideoId: id,
+      }).catch(() => {});
+    }
+
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: 'SHOPPABLE_VIDEO_UPDATED',
+      entityType: 'ShoppableVideo',
+      entityId: updated.id,
+      details: { title: updated.title, isPublished: updated.isPublished, isFeatured: updated.isFeatured },
+    });
+
+    invalidateShoppableVideoCaches();
+    return { success: true };
+  } catch (error) {
+    logger.error('Failed to update shoppable video', error);
+    return { success: false, error: 'Failed to update video showcase item.' };
+  }
+}
+
+export async function toggleShoppableVideoStatus(
+  id: string,
+  field: 'isPublished' | 'isFeatured',
+  value: boolean
+): Promise<{ success: boolean; error?: string }> {
+  const admin = await verifyAdmin();
+  try {
+    const existing = await prisma.shoppableVideo.findUnique({ where: { id }, select: { id: true, title: true } });
+    if (!existing) return { success: false, error: 'Video not found.' };
+
+    await prisma.shoppableVideo.update({
+      where: { id },
+      data: field === 'isPublished' ? { isPublished: Boolean(value) } : { isFeatured: Boolean(value) },
+    });
+
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: field === 'isPublished' ? 'SHOPPABLE_VIDEO_PUBLISH_TOGGLED' : 'SHOPPABLE_VIDEO_FEATURE_TOGGLED',
+      entityType: 'ShoppableVideo',
+      entityId: id,
+      details: { title: existing.title, [field]: Boolean(value) },
+    });
+
+    invalidateShoppableVideoCaches();
+    return { success: true };
+  } catch (error) {
+    logger.error('Failed to toggle shoppable video status', error);
+    return { success: false, error: 'Failed to update video status.' };
+  }
+}
+
+export async function reorderShoppableVideo(
+  id: string,
+  sortOrder: number
+): Promise<{ success: boolean; error?: string }> {
+  const admin = await verifyAdmin();
+  try {
+    const safeOrder = Math.max(0, Math.min(10000, Math.round(Number(sortOrder) || 0)));
+    await prisma.shoppableVideo.update({
+      where: { id },
+      data: { sortOrder: safeOrder },
+    });
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: 'SHOPPABLE_VIDEO_REORDERED',
+      entityType: 'ShoppableVideo',
+      entityId: id,
+      details: { sortOrder: safeOrder },
+    });
+    invalidateShoppableVideoCaches();
+    return { success: true };
+  } catch (error) {
+    logger.error('Failed to reorder shoppable video', error);
+    return { success: false, error: 'Failed to update sort order.' };
+  }
+}
+
+export async function deleteShoppableVideo(id: string): Promise<{ success: boolean; error?: string }> {
+  const admin = await verifyAdmin();
+  try {
+    const existing = await prisma.shoppableVideo.findUnique({ where: { id } });
+    if (!existing) {
+      return { success: false, error: 'Shoppable video not found.' };
+    }
+
+    await prisma.shoppableVideo.delete({ where: { id } });
+
+    await deleteCloudinaryAssetIfUnused({
+      publicId: existing.videoPublicId,
+      url: existing.videoUrl,
+      resourceType: 'video',
+      excludeShoppableVideoId: id,
+    }).catch(() => {});
+
+    if (existing.posterUrl) {
+      await deleteCloudinaryAssetIfUnused({
+        publicId: existing.posterPublicId,
+        url: existing.posterUrl,
+        resourceType: 'image',
+        excludeShoppableVideoId: id,
+      }).catch(() => {});
+    }
+
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: 'SHOPPABLE_VIDEO_DELETED',
+      entityType: 'ShoppableVideo',
+      entityId: id,
+      details: { title: existing.title },
+    });
+
+    invalidateShoppableVideoCaches();
+    return { success: true };
+  } catch (error) {
+    logger.error('Failed to delete shoppable video', error);
+    return { success: false, error: 'Failed to delete video.' };
   }
 }
 

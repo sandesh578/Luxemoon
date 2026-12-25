@@ -4,12 +4,13 @@ import { getUserSession, verifyAdmin } from '@/lib/auth';
 import { getCloudinary, getCloudinaryConfig } from '@/lib/cloudinary';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 import { assertSameOrigin } from '@/lib/security';
+import { getUploadLimits } from '@/lib/upload-config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const UploadSchema = z.object({
-  context: z.enum(['products', 'reviews', 'logos']),
+  context: z.enum(['products', 'reviews', 'logos', 'videos', 'posters']),
   assetType: z.enum(['image', 'video']).default('image'),
 });
 
@@ -22,7 +23,12 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => ({}));
     const data = UploadSchema.parse(body);
 
-    const isAdminContext = data.context === 'products' || data.context === 'logos';
+    const isAdminContext =
+      data.context === 'products' ||
+      data.context === 'logos' ||
+      data.context === 'videos' ||
+      data.context === 'posters';
+
     if (isAdminContext) {
       await verifyAdmin();
       const adminLimit = await checkAndRecordRateLimit({
@@ -30,32 +36,46 @@ export async function POST(req: Request) {
         key: ip,
         limit: 40,
         windowMs: 60 * 60_000,
+        failClosed: true,
       });
       if (!adminLimit.allowed) throw new Error('RATE_LIMITED');
     } else {
       const userSession = await getUserSession();
       if (!userSession) {
-        return NextResponse.json({ error: 'Authentication required for review uploads' }, { status: 401 });
+        return NextResponse.json(
+          { error: 'Authentication required for review uploads' },
+          { status: 401 }
+        );
       }
       const userLimit = await checkAndRecordRateLimit({
         scope: 'upload_review',
         key: `${userSession.userId}:${data.assetType}`,
         limit: data.assetType === 'image' ? 10 : 3,
         windowMs: 60 * 60_000,
+        failClosed: true,
       });
       if (!userLimit.allowed) throw new Error('RATE_LIMITED');
     }
 
+    if (data.context === 'videos' && data.assetType !== 'video') {
+      return NextResponse.json(
+        { error: 'Video context requires video assetType.' },
+        { status: 400 }
+      );
+    }
+
+    const limits = getUploadLimits();
     const folder = `luxemoon/${data.context}`;
     const resourceType = data.assetType;
-    // Never allow SVG in customer uploads (prevents stored SVG script payloads)
-    const allowedFormats =
+    // Never allow SVG in customer uploads or video posters (prevents stored SVG script payloads)
+    const allowedList =
       data.assetType === 'video'
-        ? 'mp4,mov,webm'
+        ? limits.allowedVideoFormats
         : data.context === 'logos'
-          ? 'jpg,jpeg,png,webp,svg'
-          : 'jpg,jpeg,png,webp';
-    const maxFileSize = data.assetType === 'image' ? 10 * 1024 * 1024 : 50 * 1024 * 1024;
+          ? limits.allowedLogoFormats
+          : limits.allowedImageFormats;
+    const allowedFormats = allowedList.join(',');
+    const maxFileSize = data.assetType === 'video' ? limits.maxVideoBytes : limits.maxImageBytes;
 
     const cloudinary = getCloudinary();
     const config = getCloudinaryConfig();
@@ -81,8 +101,9 @@ export async function POST(req: Request) {
       cloudName,
       folder,
       resourceType,
-      allowedFormats: allowedFormats.split(','),
+      allowedFormats: [...allowedList],
       maxFileSize,
+      maxDurationSeconds: limits.maxVideoDurationSeconds,
     });
   } catch (error) {
     if (error instanceof Error && error.message === 'Unauthorized') {
