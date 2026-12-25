@@ -94,3 +94,27 @@
   - `components/admin/VideoUpload.tsx`, `app/admin/homepage/page.tsx`, `app/api/upload/route.ts`, `app/admin/actions.ts`, `next.config.ts`: Added bulk drag-and-drop video upload (`.mp4`, `.mov`, `.webm` up to 50MB) with live XHR upload % progress, `caption`/handle inputs, `showcase`/`banner` Hero layout picker, `mediaUrl` sanitization, and `frame-src` CSP allowlisting for YouTube/Vimeo embeds.
 
 ---
+
+## Autonomous Visual Polish, Dedicated Shoppable Video Showcase & Production Readiness (Phases 1–10)
+- **Date**: 2026-12-25
+- **Commit Checkpoints**: `5c79d0f` (Phase 1 Visual Foundation) + Shoppable Video & Final Verification release
+- **Phase 1 — Hero & Storefront Visual Consistency (`5c79d0f`)**:
+  - `components/HeroSlider.tsx`: Centered portrait framing, preserved bottle proportions, responsive mobile/tablet spacing, and LCP priority attributes.
+  - `components/Navbar.tsx`, `app/globals.css`, `app/page.tsx`, `app/shop/ShopClient.tsx`, `app/shop/SortDropdown.tsx`, `app/category/[slug]/page.tsx`: Fixed 768px tablet header overflow, refined product card proportions, typography hierarchy, focus-visible styling, and spacing consistency.
+- **Phase 2 & Phase 5 — Database Model, Cache Tagging & Storefront Shoppable Video Carousel**:
+  - `prisma/schema.prisma` + `prisma/migrations/20261225_shoppable_video_showcase/migration.sql`: Added `ShoppableVideo` model (`productId` FK -> `Product` `onDelete: Cascade`, `sortOrder`, `isPublished`, `isFeatured`, `videoPublicId`, `posterPublicId`, duration/dimension metadata, and 4 composite indexes) + `HomepageContent.communityTitle` & `communitySubtitle` (preserving existing `communityReviews` backward compatibility).
+  - `lib/storefront-products.ts`: Added `variants` to `storefrontProductSelect` + `normalizeVariants()`.
+  - `components/QuickAddButton.tsx`: Replaced silent `variants[0]` selection with an accessible portal dialog (`role="dialog"`, `aria-modal="true"`, Escape close, stock checks, disabled out-of-stock options) requiring explicit variant choice before `addToCart()`.
+  - `components/CommunitySlider.tsx` & `app/page.tsx`: Added portrait `9:16` Community Video cards (`CommunityShowcaseCard` exported for live admin preview), `preload="none"` lazy video attachment (`isActive || isHovered || explicitPlay`), `IntersectionObserver` viewport pause, `prefers-reduced-motion` guard, poster fallback (`VideoOff`), and cached public queries under `shoppable-videos` (`revalidateTag('shoppable-videos')`).
+- **Phase 3, Phase 4 & Phase 6 — Admin Video Showcase (`/admin/videos`) & Hardened Media Lifecycle**:
+  - `lib/upload-config.ts`: Server-configurable caps (`MAX_IMAGE_UPLOAD_MB=10`, `MAX_VIDEO_UPLOAD_MB=50`, `MAX_VIDEO_DURATION_SECONDS=180`), `sanitizePlainText()`, `extractCloudinaryPublicId()`, and `deriveCloudinaryVideoPoster()`.
+  - `lib/video-file-validation.ts`: Binary magic-byte inspection (`inspectImageMagicBytes`, `inspectVideoMagicBytes` checking `ftyp` ISO BMFF / `1A 45 DF A3` WebM headers) + `<video>` metadata codec/duration/dimension inspection (`inspectVideoFileForUpload`).
+  - `lib/media-cleanup.ts`: `countMediaReferences()` across `ShoppableVideo`, `Product`, `Category`, `SiteConfig`, `Transformation`, and `HomepageContent` + `deleteCloudinaryAssetIfUnused()` reference-safe asset cleanup.
+  - `app/api/upload/route.ts` & `app/api/upload/delete/route.ts`: Added `videos` and `posters` admin upload contexts (`verifyAdmin()`, `assertSameOrigin()`, `failClosed` rate limits) and wired reference checking into asset deletion.
+  - `app/admin/layout.tsx`, `app/admin/actions.ts`, `app/admin/videos/page.tsx`, `app/admin/videos/AdminVideosClient.tsx`, `app/admin/homepage/page.tsx`: Added **Video Showcase** (`/admin/videos`) navigation entry, server-paginated/searchable/filterable table (`ALL`, `PUBLISHED`, `DRAFT`, `FEATURED`), bulk draft uploader, create/edit modal with live `CommunityShowcaseCard` preview, 1-click Publish/Feature/Reorder/Delete actions, editable storefront heading, and `AdminAuditLog` trail.
+- **Phase 7, Phase 8 & Phase 10 — Security, Regression & 5-Viewport Verification**:
+  - `tests/shoppable-video.test.ts` + `tests/shoppable-video-e2e.mjs` (`npm run test:video`): Verified upload auth (`401`/`403`), disguised binary `.mp4` rejection, draft privacy vs published visibility, preview modal, reference-guarded deletion, variant dialog enforcement, broken media fallback, `prefers-reduced-motion`, and 0 overflow / 0 broken images across `1440x900`, `1280x800`, `768x1024`, `390x844`, and `360x780`.
+  - Full verification suite (`typecheck`, `lint`, `test:unit`, `build` -> `159M` / `148,808,697` bytes, `test:smoke`, `test:auth-flow`, `test:e2e`, `test:prod` w/ 2,000+ scale benchmark, `test:video`): ALL PASSED.
+  - Updated all project readiness & deployment docs (`TEST_REPORT.md`, `AUDIT_REPORT.md`, `SECURITY_REPORT.md`, `PERFORMANCE_REPORT.md`, `PRODUCTION_CHECKLIST.md`, `DEPLOYMENT_GUIDE.md`).
+
+---

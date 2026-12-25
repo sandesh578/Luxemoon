@@ -48,17 +48,20 @@
 | E2E suites (`test:smoke`, `test:auth-flow`, `test:e2e`, `test:prod`) | PASS | All suites passed against standalone server `http://127.0.0.1:3099` |
 | 10,000+ record scale benchmark & 500 concurrent user load test | PASS | `scripts/load-test.mjs` — `0.00%` errors across 10..500 concurrent users |
 | PostgreSQL B-tree composite & `pg_trgm` GIN trigram indexes | PASS | Applied cleanly (`prisma/schema.prisma` + `scripts/apply-trgm-indexes.js`) |
-| Standalone build size under AWS Amplify 230 MB ceiling | PASS | `158M` (`< 230,686,720` bytes) |
+| Standalone build size under AWS Amplify 230 MB ceiling | PASS | `159M` (`148,808,697` bytes, `< 230,686,720` bytes limit) |
+| Shoppable Video Showcase & Variant Selection E2E (`test:video`) | PASS | Verified `/admin/videos` CRUD, draft isolation, magic-byte file guard, reference-safe delete, `QuickAddButton` variant dialog, `prefers-reduced-motion`, & 5 viewports (`1440`, `1280`, `768`, `390`, `360`) |
+| Standalone regression (`typecheck`, `lint`, `test:unit`, `smoke`, `auth-flow`, `e2e`, `prod`) | PASS | All suites re-verified PASS after final code edit (`tests/shoppable-video.test.ts` + 2,000-order scale benchmark) |
 
 ## 5. External Integrations & Manual Pre-Launch Configuration
 
 | Item | Status | Notes / Action Required |
 |---|---|---|
+| Remote schema sync (`ShoppableVideo` + `HomepageContent.communityTitle`/`communitySubtitle`) | NEEDS ATTENTION | Apply `npx prisma db push --accept-data-loss=false && node scripts/apply-trgm-indexes.js` against production `DIRECT_URL` (`db.prisma.io`) during release |
 | `DATABASE_URL` & `DIRECT_URL` (pooled vs direct Postgres URLs) | NEEDS ATTENTION | Set both in Amplify environment variables (pooled for runtime, direct for Prisma migrations) |
 | Strong random `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` in Amplify | NEEDS ATTENTION | Set unique production secrets in AWS Amplify Console per branch (`luxemoonNepal`) |
 | `NEXT_PUBLIC_SITE_URL` matching live domain | NEEDS ATTENTION | Required so `assertSameOrigin`, metadata URLs, sitemap & robots match production origin |
-| Cloudinary (`CLOUDINARY_URL`, `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`, API keys) & max upload size rule | NEEDS ATTENTION | Set credentials in Amplify and cap upload asset size in Cloudinary console |
+| Cloudinary (`CLOUDINARY_URL`, `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`, API keys) & folder/max-size caps | NEEDS ATTENTION | Set credentials in Amplify (and optional `MAX_VIDEO_UPLOAD_MB` / `MAX_IMAGE_UPLOAD_MB`) + cap upload asset size in Cloudinary console |
 | Email notifications (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`) | NEEDS ATTENTION | Requires External Provider Credentials; without them email dispatch skips safely with warning logs |
 | SMS notifications (`SPARROW_SMS_TOKEN`, `SPARROW_SMS_FROM`) | NEEDS ATTENTION | Requires External Provider Credentials for automated SMS dispatch |
 | Official eSewa / Khalti / Fonepay merchant API webhooks | NEEDS ATTENTION | Requires merchant credentials; current QR payment uses upload/reference + manual admin verification |
-| Automated PostgreSQL backup schedule & remote push of `luxemoonNepal` | NEEDS ATTENTION | Schedule automated DB snapshots (`pg_dump` / provider PITR) and push commits to deploy to Amplify |
+| Automated PostgreSQL backup schedule & remote Amplify deploy check | NEEDS ATTENTION | Schedule automated DB snapshots (`pg_dump` / provider PITR) and confirm Amplify build succeeds after git push |

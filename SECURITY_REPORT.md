@@ -23,3 +23,14 @@
 - **Server-Side JWT Revocation on Explicit Logout**: Cookies are cleared on logout, while stateless admin JWTs remain cryptographically valid until expiry (`24h`) if exfiltrated (customer JWTs invalidate upon password change via `passwordUpdatedAt` or account deactivation).
 - **Edge IP Header Trust**: Ensure production origin ALB/Lambda is only reachable via CloudFront or WAF so `cloudfront-viewer-address` cannot be spoofed directly.
 - **Direct Cloudinary Upload Sizes**: `maxFileSize` is enforced client-side; configure a signed upload preset or Cloudinary account max asset size in Cloudinary dashboard for server-enforced upload byte ceilings.
+
+---
+
+## 4. Shoppable Video Showcase & Media Lifecycle Hardening (2026-12-25)
+
+| ID | Scope | Protection Implemented | Verification |
+|---|---|---|---|
+| SEC-10 | `/api/upload` (`videos`, `posters`, `products`, `logos`) | Strict `verifyAdmin()` authorization (`401` unauthenticated), `assertSameOrigin()` CSRF protection (`403` cross-origin), `failClosed` rate limiting, and dedicated Cloudinary contexts (`luxemoon/videos`, `luxemoon/posters`) with `resourceType` / `folder` allowlists (`lib/upload-config.ts`). | `tests/shoppable-video.test.ts`, live `401`/`403` assertions in `tests/shoppable-video-e2e.mjs` |
+| SEC-11 | Binary media validation (`lib/video-file-validation.ts`) | Magic-byte inspection (`inspectImageMagicBytes`, `inspectVideoMagicBytes` validating MP4/MOV `ftyp` & WebM `1A 45 DF A3` headers) + off-DOM metadata codec/duration check before upload; does not trust filename or MIME alone. | `tests/shoppable-video.test.ts`, disguised `malicious.mp4` upload rejection verified in Playwright UI (`tests/shoppable-video-e2e.mjs`) |
+| SEC-12 | Reference-safe deletion (`lib/media-cleanup.ts`, `/api/upload/delete`) | `extractCloudinaryPublicId()` rejects path traversal/protocol bypasses; `countMediaReferences()` scans `ShoppableVideo`, `Product`, `Category`, `SiteConfig`, `Transformation`, and `HomepageContent` before permitting asset removal (`deleteCloudinaryAssetIfUnused`). | `tests/shoppable-video.test.ts`, `/api/upload/delete` referenced-asset skip check in `tests/shoppable-video-e2e.mjs` |
+| SEC-13 | Public visibility, metadata XSS & variant pricing integrity | Storefront queries strictly filter `isPublished: true` videos linked to active non-deleted products (`app/page.tsx`); captions/handles/titles run through `sanitizePlainText()` & Zod validation; `QuickAddButton` enforces explicit variant choice on variable products with server pricing revalidated at checkout. | Verified draft invisibility, variant dialog lock on out-of-stock options, and cart persistence in `tests/shoppable-video-e2e.mjs` |

@@ -117,3 +117,34 @@ All 1,750 concurrent requests across 5 stages completed with HTTP 200 and `0.00%
   - `/shop` HTML TTFB: `4 ms` | FCP: `72 ms` | Load event: `49 ms` (`favicon.ico` transfer: `3,159` bytes)
   - Client Sort (`price_asc`): `35 ms` | Client Search (`Serum`): `29 ms` (`0` full-page reloads)
   - Full regression (`test:smoke`, `test:auth-flow`, `test:e2e`, `test:prod`): ALL PASS (`GET /shop: HTTP 200 in 6ms`)
+
+---
+
+## 6. Post-Video-Showcase Build & 5-Viewport Performance Verification (`2026-12-25`)
+
+- **Latest Production Build (`npm run build`)**:
+  - `.next/standalone`: **`159M` (`148,808,697` bytes)** — `~71.9 MiB` / `~81.8 MB` below AWS Amplify's `230,686,720`-byte limit.
+  - Shared First Load JS: **`103 kB`** (`/` `167 kB`, `/shop` `125 kB`, `/products/[slug]` `141 kB`, `/admin/videos` `169 kB`).
+  - Video delivery optimizations in `components/CommunitySlider.tsx`: `preload="none"` + deferred `src` attachment for inactive cards, `IntersectionObserver` section playback pause when scrolled away, `prefers-reduced-motion` non-autoplay guard, and lazy dynamic import of `QuickAddButton`.
+
+- **Measured Headless Chromium 5-Viewport Summary (`http://127.0.0.1:3099`, `tests/shoppable-video-e2e.mjs`)**:
+
+| Viewport | Route | Horizontal Overflow | TTFB (ms) | FCP (ms) | DOM Complete (ms) | JS Transfer (KB) | Broken Images |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `1440x900` | `/` | `false` (`1440 = 1440`) | `20` | `52` | `59` | `222` | `0` |
+| `1440x900` | `/shop` | `false` | `3` | `36` | `20` | `0` (cached) | `0` |
+| `1440x900` | `/products/anti-hair-fall-shampoo` | `false` | `4` | `60` | `39` | `18` | `0` |
+| `1280x800` | `/` | `false` | `4` | `32` | `43` | `222` | `0` |
+| `1280x800` | `/shop` | `false` | `6` | `40` | `33` | `0` | `0` |
+| `1280x800` | `/products/anti-hair-fall-shampoo` | `false` | `4` | `48` | `38` | `18` | `0` |
+| `768x1024` | `/` | `false` | `4` | `28` | `46` | `210` | `0` |
+| `768x1024` | `/shop` | `false` | `2` | `32` | `20` | `0` | `0` |
+| `768x1024` | `/products/anti-hair-fall-shampoo` | `false` | `4` | `56` | `38` | `18` | `0` |
+| `390x844` | `/` | `false` | `3` | `44` | `45` | `208` | `0` |
+| `390x844` | `/shop` | `false` | `2` | `32` | `18` | `0` | `0` |
+| `390x844` | `/products/anti-hair-fall-shampoo` | `false` | `6` | `48` | `42` | `18` | `0` |
+| `360x780` | `/` | `false` | `5` | `48` | `48` | `208` | `0` |
+| `360x780` | `/shop` | `false` | `4` | `40` | `31` | `0` | `0` |
+| `360x780` | `/products/anti-hair-fall-shampoo` | `false` | `4` | `48` | `38` | `18` | `0` |
+
+- Also verified `0` horizontal overflow on `/admin/videos` across `1440x900`, `1280x800`, `768x1024`, and `390x844`, and `2,000+` order scale latency via `npm run test:prod` (`GET /`: `17ms`, `GET /shop`: `6ms`, `GET /admin`: `13ms`, `GET /api/admin/orders/export`: `36ms`).

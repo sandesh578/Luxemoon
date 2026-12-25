@@ -70,3 +70,10 @@
 - **[LOW-03]** `coupons/page.tsx`, `transformations/page.tsx`, and `users/[id]/page.tsx` call `verifyAdmin()` instead of `requireAdminPage()`.
 - **[LOW-04]** `package.json` `test:smoke` fails on POSIX `sh` due to unescaped `$` inside double quotes.
 - **[LOW-05]** Sticky header/filter bar offset collision when notice bar enabled; accessibility labels (`htmlFor`, icon `aria-label`, modal `role="dialog"`, focus visibility, touch targets); Nepal UX gaps (QR proof upload on checkout, `+977 0...` normalization, Pokhara/"Major Cities" vs Kathmandu Valley clarity, Nominatim `countrycodes=np`, `/track-order?orderId=` prefill).
+
+---
+
+## 3. Post-Audit Addendum (`2026-12-25` — Visual Polish & Shoppable Video Showcase)
+- Resolved homepage portrait hero framing & tablet `768px` navigation spacing (`HeroSlider.tsx`, `Navbar.tsx` at commit `5c79d0f`).
+- Fixed shoppable card Quick-Add gap: `storefrontProductSelect` now includes `variants` and `QuickAddButton` enforces explicit variant selection via an accessible dialog when options exist (`components/QuickAddButton.tsx`, `lib/storefront-products.ts`).
+- Delivered dedicated `ShoppableVideo` persistence, `/admin/videos` management console, binary magic-byte upload checks, reference-counted Cloudinary deletion guards, editable section headings, and lazy viewport-aware `9:16` community carousel. Full verification recorded in `TEST_REPORT.md`.

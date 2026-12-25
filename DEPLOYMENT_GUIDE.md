@@ -19,8 +19,13 @@ See `.env.example` for the baseline template. Configure every required server & 
 - `ADMIN_EMAIL`: Production administrator email (strictly validated against JWT claim on every admin request).
 - `ADMIN_PASSWORD`: Strong production administrator password.
 
-### Media Storage (Cloudinary)
-- `CLOUDINARY_URL` or (`NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`) for signed direct uploads and deletion from the admin panel and QR proof uploads.
+### Media Storage & Video Showcase Limits (Cloudinary)
+- `CLOUDINARY_URL` or (`NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`) for signed direct uploads and reference-checked deletion from the admin panel (`luxemoon/products`, `luxemoon/videos`, `luxemoon/posters`, `luxemoon/logos`, `luxemoon/reviews`).
+- Optional upload ceiling overrides (`lib/upload-config.ts`):
+  - `MAX_IMAGE_UPLOAD_MB` (default `10`)
+  - `MAX_VIDEO_UPLOAD_MB` (default `50`)
+  - `MAX_VIDEO_DURATION_SECONDS` (default `180`)
+  - Recommended upload format: portrait `9:16` H.264 MP4 (or MOV/WebM) with `JPG`/`PNG`/`WebP` poster image.
 
 ### Optional Transactional Notifications
 - `RESEND_API_KEY` & `RESEND_FROM_EMAIL`: Resend transactional emails for order confirmations, contact messages, password resets, and stock alerts.
@@ -33,7 +38,7 @@ See `.env.example` for the baseline template. Configure every required server & 
 Run database schema synchronization and trigram index setup against the production `DIRECT_URL` **before** or during release promotion:
 
 ```bash
-# 1. Verify connectivity and schema state
+# Verify connectivity and additive schema updates (includes 20261225_shoppable_video_showcase)
 npx prisma generate
 npx prisma db push --accept-data-loss=false
 
@@ -84,6 +89,7 @@ TEST_BASE_URL=http://127.0.0.1:3099 npm run test:smoke
 TEST_BASE_URL=http://127.0.0.1:3099 npm run test:auth-flow
 TEST_BASE_URL=http://127.0.0.1:3099 npm run test:e2e
 TEST_BASE_URL=http://127.0.0.1:3099 npm run test:prod
+TEST_BASE_URL=http://127.0.0.1:3099 npm run test:video
 
 # Optional 10K dataset + progressive concurrency benchmark (local/staging only)
 npx ts-node --compiler-options '{"module":"CommonJS"}' scripts/seed-scale-10k.ts
