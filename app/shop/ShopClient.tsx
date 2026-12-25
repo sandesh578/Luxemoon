@@ -3,8 +3,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { Grid, Star, Search, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Grid, Star, Search, Heart, ChevronLeft, ChevronRight, X, Check } from 'lucide-react';
 import { SortDropdown } from './SortDropdown';
 import { useConfig, useI18n, useLocationContext, useWishlist } from '@/components/Providers';
 import { formatCurrency } from '@/lib/currency';
@@ -62,12 +62,19 @@ export function ShopClient({
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [minPriceInput, setMinPriceInput] = useState(urlMinPrice);
   const [maxPriceInput, setMaxPriceInput] = useState(urlMaxPrice);
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setSearchInput(urlQuery);
     setMinPriceInput(urlMinPrice);
     setMaxPriceInput(urlMaxPrice);
   }, [urlQuery, urlMinPrice, urlMaxPrice]);
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!hasActiveFilters) {
@@ -129,6 +136,92 @@ export function ShopClient({
     window.history.pushState(null, '', target);
   };
 
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = setTimeout(() => {
+      const normalized = value.trim();
+      if (normalized !== urlQuery) {
+        pushShopParams({ q: normalized || null, page: null });
+      }
+    }, 280);
+  };
+
+  const resetAllFilters = () => {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    setSearchInput('');
+    setMinPriceInput('');
+    setMaxPriceInput('');
+    window.history.pushState(null, '', '/shop');
+  };
+
+  const collectionPills = [
+    { key: '', label: 'All' },
+    { key: 'bestsellers', label: 'Best Sellers' },
+    { key: 'featured', label: 'Featured' },
+    { key: 'new', label: 'New Arrivals' },
+  ];
+
+  const sortLabelMap: Record<string, string> = {
+    bestselling: t('sort.bestSelling'),
+    newest: t('sort.newestArrivals'),
+    price_asc: t('sort.priceLowToHigh'),
+    price_desc: t('sort.priceHighToLow'),
+  };
+
+  const activeChips: Array<{ id: string; label: string; onClear: () => void }> = [];
+  if (filter) {
+    const colLabel = collectionPills.find((c) => c.key === filter)?.label || filter;
+    activeChips.push({
+      id: 'filter',
+      label: colLabel,
+      onClear: () => pushShopParams({ filter: null, page: null }),
+    });
+  }
+  if (urlQuery) {
+    activeChips.push({
+      id: 'q',
+      label: `Search: "${urlQuery}"`,
+      onClear: () => {
+        if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+        setSearchInput('');
+        pushShopParams({ q: null, page: null });
+      },
+    });
+  }
+  if (urlMinPrice || urlMaxPrice) {
+    const prefix = currencyCode === 'NPR' ? 'NPR ' : '$';
+    const rangeLabel =
+      urlMinPrice && urlMaxPrice
+        ? `${prefix}${urlMinPrice} – ${prefix}${urlMaxPrice}`
+        : urlMinPrice
+          ? `From ${prefix}${urlMinPrice}`
+          : `Up to ${prefix}${urlMaxPrice}`;
+    activeChips.push({
+      id: 'price',
+      label: rangeLabel,
+      onClear: () => {
+        setMinPriceInput('');
+        setMaxPriceInput('');
+        pushShopParams({ minPrice: null, maxPrice: null, page: null });
+      },
+    });
+  }
+  if (inStockOnly) {
+    activeChips.push({
+      id: 'inStock',
+      label: 'In Stock Only',
+      onClear: () => pushShopParams({ inStock: null, page: null }),
+    });
+  }
+  if (sort) {
+    activeChips.push({
+      id: 'sort',
+      label: sortLabelMap[sort] || sort,
+      onClear: () => pushShopParams({ sort: null, page: null }),
+    });
+  }
+
   let pageTitle = t('shopPage.title');
   let pageSubtitle = t('shopPage.subtitle');
   if (filter === 'featured') {
@@ -181,44 +274,108 @@ export function ShopClient({
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 py-14">
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-10">
-          <div className="flex items-center gap-2 text-stone-500">
-            <Grid className="w-4 h-4" />
-            <span className="text-xs font-bold uppercase tracking-widest">
-              {t('shopPage.showingItems', { count: totalCount })}
-            </span>
+      <div className="max-w-7xl mx-auto px-4 py-10 md:py-14">
+        {/* Search, Filter & Sort Toolbar */}
+        <div className="bg-white border border-stone-200/85 rounded-2xl p-3.5 sm:p-5 shadow-[var(--lm-shadow-soft)] mb-8 md:mb-10 space-y-3.5">
+          {/* Top Bar: Item Count + Collection Pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-stone-100">
+            <div className="flex items-center gap-2 text-[#5C3A21]">
+              <Grid className="w-4 h-4 text-[#C68A3C]" />
+              <span className="text-xs font-bold uppercase tracking-widest">
+                {t('shopPage.showingItems', { count: totalCount })}
+              </span>
+              {isFiltering && (
+                <span className="text-[11px] font-medium text-[#9E5D1A] animate-pulse">
+                  • Updating…
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
+              {collectionPills.map((pill) => {
+                const active = filter === pill.key;
+                return (
+                  <button
+                    key={pill.key || 'all'}
+                    type="button"
+                    onClick={() => pushShopParams({ filter: pill.key || null, page: null })}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-[#2E1F15] text-[#FDFCFB] shadow-xs'
+                        : 'bg-[#FAF8F5] text-[#5C3A21] border border-stone-200/80 hover:border-[#C68A3C]/60'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+          {/* Primary Controls Grid: Cleanly stacked on mobile/tablet, single balanced row on desktop */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+            {/* Search Box — full width on mobile/tablet, 4 cols on desktop */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
                 pushShopParams({ q: searchInput.trim() || null, page: null });
               }}
-              className="relative flex-1 sm:flex-initial"
+              className="relative sm:col-span-2 lg:col-span-4"
             >
-              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#5C3A21]/60 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                type="search"
+                type="text"
+                inputMode="search"
+                aria-label="Search products"
                 value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search haircare & press Enter..."
-                className="w-full sm:w-64 h-10 pl-9 pr-3 text-xs sm:text-sm border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
+                onChange={(e) => handleSearchChange(e.target.value)}
+                placeholder="Search shampoo, mask, serum..."
+                className="w-full h-11 pl-10 pr-9 text-sm text-[#2E1F15] placeholder:text-stone-400 border border-stone-200 rounded-xl bg-[#FAF8F5] focus:bg-white focus:outline-none focus:border-[#C68A3C] focus:ring-2 focus:ring-[#C68A3C]/20 transition-colors"
               />
+              {searchInput && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+                    setSearchInput('');
+                    if (urlQuery) pushShopParams({ q: null, page: null });
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-stone-400 hover:text-[#2E1F15] hover:bg-stone-200/60 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </form>
 
+            {/* Price Range Capsule */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const rawMin = minPriceInput.trim();
+                const rawMax = maxPriceInput.trim();
+                const numMin = rawMin ? Number(rawMin) : NaN;
+                const numMax = rawMax ? Number(rawMax) : NaN;
+                let finalMin = rawMin || null;
+                let finalMax = rawMax || null;
+                if (Number.isFinite(numMin) && Number.isFinite(numMax) && numMin > 0 && numMax > 0 && numMin > numMax) {
+                  finalMin = String(numMax);
+                  finalMax = String(numMin);
+                  setMinPriceInput(finalMin);
+                  setMaxPriceInput(finalMax);
+                }
                 pushShopParams({
-                  minPrice: minPriceInput.trim() || null,
-                  maxPrice: maxPriceInput.trim() || null,
+                  minPrice: finalMin,
+                  maxPrice: finalMax,
                   page: null,
                 });
               }}
-              className="flex items-center gap-1.5"
+              className="sm:col-span-1 lg:col-span-4 flex items-center gap-1.5 h-11 px-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] focus-within:bg-white focus-within:border-[#C68A3C]/70 transition-colors"
             >
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#5C3A21]/70 shrink-0 pl-0.5">
+                {currencyCode}
+              </span>
               <input
                 type="number"
                 min="0"
@@ -227,9 +384,9 @@ export function ShopClient({
                 value={minPriceInput}
                 onChange={(e) => setMinPriceInput(e.target.value)}
                 placeholder="Min"
-                className="w-20 h-10 px-2.5 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
+                className="w-full min-w-0 h-8 px-2 text-xs font-medium text-[#2E1F15] placeholder:text-stone-400 bg-white border border-stone-200/90 rounded-lg focus:outline-none focus:border-[#C68A3C]"
               />
-              <span className="text-xs text-stone-400">–</span>
+              <span className="text-xs text-stone-400 shrink-0">–</span>
               <input
                 type="number"
                 min="0"
@@ -238,41 +395,76 @@ export function ShopClient({
                 value={maxPriceInput}
                 onChange={(e) => setMaxPriceInput(e.target.value)}
                 placeholder="Max"
-                className="w-20 h-10 px-2.5 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-amber-500"
+                className="w-full min-w-0 h-8 px-2 text-xs font-medium text-[#2E1F15] placeholder:text-stone-400 bg-white border border-stone-200/90 rounded-lg focus:outline-none focus:border-[#C68A3C]"
               />
               <button
                 type="submit"
-                className="h-10 px-3.5 rounded-xl text-xs font-bold border border-stone-200 bg-white text-stone-700 hover:border-amber-400 transition-colors"
+                className="h-8 px-3 rounded-lg text-[11px] font-bold bg-[#2E1F15] text-[#FDFCFB] hover:bg-[#4A3222] transition-colors shrink-0"
               >
                 Go
               </button>
             </form>
 
-            <button
-              type="button"
-              onClick={() =>
-                pushShopParams({ inStock: inStockOnly ? null : '1', page: null })
-              }
-              className={`h-10 px-3.5 rounded-xl text-xs font-bold border transition ${
-                inStockOnly
-                  ? 'bg-stone-900 text-white border-stone-900'
-                  : 'bg-white text-stone-600 border-stone-200 hover:border-amber-400'
-              }`}
-            >
-              In Stock Only
-            </button>
+            {/* In Stock Toggle + Sort Dropdown */}
+            <div className="sm:col-span-1 lg:col-span-4 grid grid-cols-2 lg:flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                aria-pressed={inStockOnly}
+                onClick={() =>
+                  pushShopParams({ inStock: inStockOnly ? null : '1', page: null })
+                }
+                className={`h-11 px-3 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                  inStockOnly
+                    ? 'bg-[#2E1F15] text-[#FDFCFB] border-[#2E1F15]'
+                    : 'bg-[#FAF8F5] text-[#5C3A21] border-stone-200 hover:border-[#C68A3C]/60'
+                }`}
+              >
+                {inStockOnly && <Check className="w-3.5 h-3.5 text-[#E6AD6E] shrink-0" />}
+                <span>In Stock Only</span>
+              </button>
 
-            <SortDropdown />
+              <SortDropdown className="flex-1 min-w-0" />
+            </div>
           </div>
+
+          {/* Active Filter Chips Row */}
+          {activeChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                Active:
+              </span>
+              {activeChips.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={chip.onClear}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F8F1EA] border border-[#E6D5C3] text-xs font-medium text-[#2E1F15] hover:bg-[#EFE2D3] transition-colors"
+                >
+                  <span>{chip.label}</span>
+                  <X className="w-3 h-3 text-[#5C3A21]/70" />
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="text-xs font-bold text-[#9E5D1A] hover:text-[#2E1F15] px-2 py-1 rounded-lg hover:bg-stone-100 transition-colors ml-auto"
+              >
+                Reset all
+              </button>
+            </div>
+          )}
         </div>
 
         {products.length === 0 && !isFiltering ? (
-          <div className="py-24 text-center space-y-4">
-            <p className="font-serif text-2xl text-stone-500">No products match your search.</p>
+          <div className="py-20 px-4 text-center space-y-4 bg-white rounded-3xl border border-stone-200/80">
+            <p className="font-serif text-2xl text-[#2E1F15]">No products match your filters.</p>
+            <p className="text-sm text-stone-500 max-w-md mx-auto">
+              Try clearing a price range, switching collections, or searching for shampoo, mask, or serum.
+            </p>
             <button
               type="button"
-              onClick={() => window.history.pushState(null, '', '/shop')}
-              className="px-6 py-2.5 bg-stone-900 text-white text-xs font-bold uppercase tracking-wider rounded-xl"
+              onClick={resetAllFilters}
+              className="px-6 py-2.5 bg-[#2E1F15] text-white text-xs font-bold uppercase tracking-wider rounded-full hover:bg-[#4A3222] transition-colors"
             >
               Reset Filters
             </button>

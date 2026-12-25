@@ -39,6 +39,19 @@ const getCachedDefaultProducts = unstable_cache(
   { revalidate: 300, tags: ['products'] }
 );
 
+function buildProductSearchClauses(q: string): Prisma.ProductWhereInput[] {
+  const tokens = q.split(/\s+/).filter(Boolean).slice(0, 4);
+  return tokens.map((token) => ({
+    OR: [
+      { name: { contains: token, mode: 'insensitive' } },
+      { slug: { contains: token, mode: 'insensitive' } },
+      { sku: { contains: token, mode: 'insensitive' } },
+      { description: { contains: token, mode: 'insensitive' } },
+      { tags: { has: token.toLowerCase() } },
+    ],
+  }));
+}
+
 export async function GET(req: Request) {
   const startedAt = Date.now();
   try {
@@ -152,13 +165,8 @@ export async function GET(req: Request) {
         };
 
     if (q) {
-      where.OR = [
-        { name: { contains: q, mode: 'insensitive' } },
-        { slug: { contains: q, mode: 'insensitive' } },
-        { sku: { contains: q, mode: 'insensitive' } },
-        { description: { contains: q, mode: 'insensitive' } },
-        { tags: { has: q.toLowerCase() } },
-      ];
+      const searchClauses = buildProductSearchClauses(q);
+      where.AND = Array.isArray(where.AND) ? [...where.AND, ...searchClauses] : searchClauses;
     }
 
     if (idsParam) {
@@ -167,22 +175,10 @@ export async function GET(req: Request) {
     }
 
     if (category && category !== 'ALL') {
-      where.OR = undefined; // preserve q filter inside AND
       const categoryClause: Prisma.ProductWhereInput = {
         OR: [{ categoryId: category }, { category: { slug: category } }],
       };
       where.AND = Array.isArray(where.AND) ? [...where.AND, categoryClause] : [categoryClause];
-      if (q) {
-        where.AND.push({
-          OR: [
-            { name: { contains: q, mode: 'insensitive' } },
-            { slug: { contains: q, mode: 'insensitive' } },
-            { sku: { contains: q, mode: 'insensitive' } },
-            { description: { contains: q, mode: 'insensitive' } },
-            { tags: { has: q.toLowerCase() } },
-          ],
-        });
-      }
     }
 
     if (filter === 'featured') where.isFeatured = true;
@@ -193,10 +189,15 @@ export async function GET(req: Request) {
       where.stock = { gt: 0 };
     }
 
-    if (Number.isFinite(minPrice) && minPrice > 0) {
+    const hasMin = Number.isFinite(minPrice) && minPrice > 0;
+    const hasMax = Number.isFinite(maxPrice) && maxPrice > 0;
+    if (hasMin && hasMax) {
+      const low = Math.min(minPrice, maxPrice);
+      const high = Math.max(minPrice, maxPrice);
+      where.priceInside = { ...(where.priceInside as object), gte: low, lte: high };
+    } else if (hasMin) {
       where.priceInside = { ...(where.priceInside as object), gte: minPrice };
-    }
-    if (Number.isFinite(maxPrice) && maxPrice > 0) {
+    } else if (hasMax) {
       where.priceInside = { ...(where.priceInside as object), lte: maxPrice };
     }
 
