@@ -233,12 +233,12 @@ export const HeroSlider = ({
                 />
               )}
 
-              {/* Campaign Copy & Primary BUY NOW CTA Positioned Cleanly With Arrow Clearance */}
-              <div className="relative z-10 lm-container px-14 sm:px-16 md:px-20">
+              {/* Campaign Copy & Primary BUY NOW CTA Centered on Mobile, Directional Editorial on Tablet/Desktop */}
+              <div className="relative z-10 lm-container px-6 sm:px-14 md:px-20">
                 <div
-                  className={`max-w-xl transition-all duration-500 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
+                  className={`max-w-xl mx-auto md:mx-0 transition-all duration-500 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
                     isActive ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
-                  } ${alignRight ? 'ml-auto text-right' : 'text-left'} space-y-3 sm:space-y-4`}
+                  } text-center ${alignRight ? 'md:ml-auto md:text-right' : 'md:mr-auto md:text-left'} space-y-2.5 sm:space-y-4`}
                 >
                   {slide.eyebrow && (
                     <span
@@ -273,8 +273,8 @@ export const HeroSlider = ({
                   )}
 
                   <div
-                    className={`pt-2 flex flex-wrap items-center gap-3 ${
-                      alignRight ? 'justify-end' : 'justify-start'
+                    className={`pt-2 flex flex-wrap items-center justify-center gap-3 ${
+                      alignRight ? 'md:justify-end' : 'md:justify-start'
                     }`}
                   >
                     <Link
@@ -318,7 +318,7 @@ export const HeroSlider = ({
             type="button"
             onClick={() => goToSlide(current - 1)}
             aria-label="Previous slide"
-            className={`flex items-center justify-center w-9 h-9 sm:w-11 sm:h-11 rounded-md border transition-all absolute left-2.5 sm:left-5 top-1/2 -translate-y-1/2 z-20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C] ${
+            className={`flex items-center justify-center w-9 h-9 sm:w-11 sm:h-11 rounded-md border transition-all absolute left-2.5 sm:left-5 top-[38%] md:top-1/2 -translate-y-1/2 z-20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C] ${
               isLightTheme
                 ? 'bg-white/90 text-[#2E1F15] border-stone-200/90 hover:bg-white shadow-sm'
                 : 'bg-white/90 text-[#2E1F15] border-white/25 hover:bg-white shadow-md'
@@ -331,7 +331,7 @@ export const HeroSlider = ({
             type="button"
             onClick={() => goToSlide(current + 1)}
             aria-label="Next slide"
-            className={`flex items-center justify-center w-9 h-9 sm:w-11 sm:h-11 rounded-md border transition-all absolute right-2.5 sm:right-5 top-1/2 -translate-y-1/2 z-20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C] ${
+            className={`flex items-center justify-center w-9 h-9 sm:w-11 sm:h-11 rounded-md border transition-all absolute right-2.5 sm:right-5 top-[38%] md:top-1/2 -translate-y-1/2 z-20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C] ${
               isLightTheme
                 ? 'bg-white/90 text-[#2E1F15] border-stone-200/90 hover:bg-white shadow-sm'
                 : 'bg-white/90 text-[#2E1F15] border-white/25 hover:bg-white shadow-md'

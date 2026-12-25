@@ -509,11 +509,11 @@ async function HomeContent({ locale }: { locale: Locale }) {
                           />
                         )}
                         {derivedDiscount > 0 && (
-                          <span className="absolute top-3 left-3 bg-[#C68A3C] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow z-10">
+                          <span className="absolute top-2 left-2 bg-[#C68A3C] text-white text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm z-10">
                             {derivedDiscount}% OFF
                           </span>
                         )}
-                        <span className="absolute top-3 right-3 bg-[#2E1F15]/85 backdrop-blur-md text-amber-200 border border-white/15 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-widest z-10">
+                        <span className="absolute top-2 right-2 bg-[#2E1F15]/85 backdrop-blur-md text-amber-200 border border-white/15 text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider z-10">
                           Step {i + 1}
                         </span>
                       </Link>

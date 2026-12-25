@@ -170,7 +170,7 @@ export function CommunityShowcaseCard({
   return (
     <article
       onClick={onActivate}
-      className={`group relative flex flex-col w-[248px] sm:w-[272px] lg:w-[292px] rounded-[20px] overflow-hidden select-none cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
+      className={`group relative flex flex-col w-[244px] sm:w-[272px] lg:w-[292px] rounded-[20px] overflow-hidden select-none cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
         isActive
           ? 'scale-100 opacity-100 z-20 ring-2 ring-[#C68A3C]/70 shadow-[0_20px_48px_-16px_rgba(46,31,21,0.32)] bg-[#F8F1EA]'
           : 'scale-[0.9] opacity-80 hover:opacity-95 z-10 ring-1 ring-stone-200/80 shadow-sm bg-[#FBF7F1]'
@@ -458,13 +458,20 @@ export function CommunitySlider({
     return () => io.disconnect();
   }, []);
 
+  const programmaticScrollUntilRef = useRef<number>(0);
+  const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const scrollCardToCenter = useCallback(
     (idx: number, instant = false) => {
       const track = scrollRef.current;
       if (!track) return;
       const card = track.querySelector(`[data-index="${idx}"]`) as HTMLElement | null;
       if (!card) return;
-      const targetLeft = card.offsetLeft - (track.clientWidth - card.clientWidth) / 2;
+      const trackRect = track.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      const targetLeft =
+        track.scrollLeft + (cardRect.left - trackRect.left) - (trackRect.width - cardRect.width) / 2;
+      programmaticScrollUntilRef.current = Date.now() + (instant ? 80 : 450);
       track.scrollTo({
         left: Math.max(0, targetLeft),
         behavior: instant || prefersReducedMotion ? 'auto' : 'smooth',
@@ -473,10 +480,55 @@ export function CommunitySlider({
     [prefersReducedMotion]
   );
 
-  // Center the initial featured spotlight cleanly on first mount/resize
+  // Center active spotlight cleanly on mount and viewport resize
   useEffect(() => {
     scrollCardToCenter(defaultCenter, true);
   }, [defaultCenter, scrollCardToCenter]);
+
+  useEffect(() => {
+    const track = scrollRef.current;
+    if (!track || typeof ResizeObserver === 'undefined') return;
+    let prevWidth = track.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (track.clientWidth !== prevWidth) {
+        prevWidth = track.clientWidth;
+        scrollCardToCenter(activeIndex, true);
+      }
+    });
+    ro.observe(track);
+    return () => {
+      ro.disconnect();
+      if (scrollIdleTimerRef.current) clearTimeout(scrollIdleTimerRef.current);
+    };
+  }, [activeIndex, scrollCardToCenter]);
+
+  const handleTrackScroll = useCallback(() => {
+    if (Date.now() < programmaticScrollUntilRef.current) return;
+    if (scrollIdleTimerRef.current) clearTimeout(scrollIdleTimerRef.current);
+    scrollIdleTimerRef.current = setTimeout(() => {
+      const track = scrollRef.current;
+      if (!track || dragStateRef.current.active) return;
+      const trackRect = track.getBoundingClientRect();
+      const trackCenterX = trackRect.left + trackRect.width / 2;
+      let nearestIdx = activeIndex;
+      let minDist = Number.POSITIVE_INFINITY;
+      track.querySelectorAll('[data-index]').forEach((node) => {
+        const el = node as HTMLElement;
+        const idx = Number(el.dataset.index);
+        if (!Number.isFinite(idx)) return;
+        const rect = el.getBoundingClientRect();
+        const cardCenterX = rect.left + rect.width / 2;
+        const dist = Math.abs(cardCenterX - trackCenterX);
+        if (dist < minDist) {
+          minDist = dist;
+          nearestIdx = idx;
+        }
+      });
+      if (nearestIdx !== activeIndex) {
+        setActiveIndex(nearestIdx);
+      }
+    }, 110);
+  }, [activeIndex]);
 
   const activateCard = useCallback(
     (idx: number) => {
@@ -580,7 +632,7 @@ export function CommunitySlider({
               type="button"
               aria-label="Previous community story"
               onClick={() => stepCarousel(-1)}
-              className="flex items-center justify-center w-11 h-11 rounded-full bg-white/95 text-[#2E1F15] shadow-lg hover:bg-[#2E1F15] hover:text-white transition-all border border-stone-200 absolute left-2 sm:left-4 md:left-6 top-[40%] z-30 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
+              className="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/95 text-[#2E1F15] shadow-lg border border-stone-200 hover:border-[#C68A3C] md:hover:bg-[#2E1F15] md:hover:text-white transition-all absolute left-2 sm:left-4 md:left-6 top-[38%] sm:top-[40%] z-30 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -588,7 +640,7 @@ export function CommunitySlider({
               type="button"
               aria-label="Next community story"
               onClick={() => stepCarousel(1)}
-              className="flex items-center justify-center w-11 h-11 rounded-full bg-white/95 text-[#2E1F15] shadow-lg hover:bg-[#2E1F15] hover:text-white transition-all border border-stone-200 absolute right-2 sm:right-4 md:right-6 top-[40%] z-30 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
+              className="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/95 text-[#2E1F15] shadow-lg border border-stone-200 hover:border-[#C68A3C] md:hover:bg-[#2E1F15] md:hover:text-white transition-all absolute right-2 sm:right-4 md:right-6 top-[38%] sm:top-[40%] z-30 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C68A3C]"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -597,11 +649,12 @@ export function CommunitySlider({
 
         <div
           ref={scrollRef}
+          onScroll={handleTrackScroll}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={endMouseDrag}
           onMouseLeave={endMouseDrag}
-          className={`flex items-center py-6 sm:py-8 px-[max(24px,calc(50%-124px))] sm:px-[max(40px,calc(50%-136px))] lg:px-[max(48px,calc(50%-146px))] gap-3 sm:gap-5 no-scrollbar w-full overflow-x-auto relative z-10 snap-x snap-mandatory lm-track-mask ${
+          className={`flex items-center py-6 sm:py-8 px-[max(24px,calc(50%-122px))] sm:px-[max(40px,calc(50%-136px))] lg:px-[max(48px,calc(50%-146px))] gap-3 sm:gap-5 no-scrollbar w-full overflow-x-auto relative z-10 snap-x snap-mandatory lm-track-mask ${
             isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
           }`}
           style={{ scrollBehavior: prefersReducedMotion ? 'auto' : 'smooth' }}

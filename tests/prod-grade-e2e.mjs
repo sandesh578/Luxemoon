@@ -433,8 +433,8 @@ async function run() {
 
     // Verify Admin Dashboard 7D/30D trends, Receivables, Best-Sellers, Order Timeline & Inventory/Audit/Product CSV exports
     await adminPage.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
-    await adminPage.getByText('Payment Receivables').waitFor({ state: 'visible' });
-    await adminPage.getByText('Best-Selling Products').waitFor({ state: 'visible' });
+    await adminPage.getByText('Payment Receivables').first().waitFor({ state: 'visible' });
+    await adminPage.getByText('Best-Selling Products').first().waitFor({ state: 'visible' });
     await adminPage.getByRole('button', { name: '7D', exact: true }).click();
     await adminPage.getByText('7-Day Sales Velocity').waitFor({ state: 'visible' });
     await adminPage.getByRole('button', { name: '30D', exact: true }).click();
