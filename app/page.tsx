@@ -56,17 +56,18 @@ const QuickAddButton = dynamic(() => import('@/components/QuickAddButton').then(
 
 // ─── Default slide used when hero DB query fails or returns empty ─────────────
 const DEFAULT_HERO_SLIDE: HeroSlideConfig = {
-  image: '/products/combo.png',
-  eyebrow: 'Korean Nano Botox • Official Nepal Store',
+  image: '/hero/hero-combo-desktop.webp',
+  mobileImage: '/hero/hero-combo-mobile.webp',
   title: 'Nano Botox 4-in-1',
   subtitle:
-    'Shampoo + Hair Mask + Hair Serum. Build stronger, smoother, shinier hair with Cash on Delivery & WhatsApp orders across Nepal.',
-  link: '/shop',
-  buttonText: 'SHOP 3-STEP ROUTINE',
-  theme: 'dark',
+    'Shampoo + Hair Mask + Hair Serum. Salon-grade Korean care for stronger, smoother, shinier hair.',
+  link: '/products/nano-botox-3-step-combo',
+  buttonText: 'BUY NOW',
+  theme: 'light',
   mediaType: 'image',
   mediaPosition: 'right',
-  layout: 'showcase',
+  focalPoint: 'center',
+  layout: 'banner',
   isActive: true,
 };
 

@@ -97,7 +97,7 @@ async function run() {
   const fixedNow = new Date('2026-12-25T10:00:00.000Z');
   const activeSlides = filterActiveHeroSlides(
     [
-      { image: '/products/combo.png', title: 'Live Slide', isActive: true, link: 'javascript:alert(1)' },
+      { image: '/products/combo.png', title: 'Live Slide', isActive: true, focalPoint: 'top', link: 'javascript:alert(1)' },
       { image: '/products/shampoo.jpg', title: 'Inactive Slide', isActive: false },
       { image: '/products/mask.jpg', title: 'Future Slide', isActive: true, startsAt: '2027-01-01T00:00:00.000Z' },
       { image: '/products/serum.jpg', title: 'Expired Slide', isActive: true, endsAt: '2026-01-01T00:00:00.000Z' },
@@ -107,6 +107,8 @@ async function run() {
   assert.equal(activeSlides.length, 1);
   assert.equal(activeSlides[0].title, 'Live Slide');
   assert.equal(activeSlides[0].link, '/shop');
+  assert.equal(activeSlides[0].buttonText, 'BUY NOW');
+  assert.equal(activeSlides[0].focalPoint, 'top');
 
   // 7. Homepage section ordering and defaults preservation
   const sections = normalizeHomepageSections([

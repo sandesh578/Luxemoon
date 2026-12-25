@@ -299,20 +299,28 @@ async function main() {
     update: {
       heroSlides: [
         {
-          image: '/products/combo.png',
+          image: '/hero/hero-combo-desktop.webp',
+          mobileImage: '/hero/hero-combo-mobile.webp',
           title: 'Nano Botox 4-in-1',
           subtitle:
-            'Salon-grade Korean Shampoo + Silk Hair Mask + Hair Serum. Nationwide Nepal delivery with Cash on Delivery & WhatsApp ordering.',
-          link: '/shop',
-          buttonText: 'SHOP 3-STEP ROUTINE',
+            'Salon-grade Korean Shampoo + Silk Hair Mask + Hair Serum. Complete care for stronger, smoother hair.',
+          link: '/products/nano-botox-3-step-combo',
+          buttonText: 'BUY NOW',
+          theme: 'light',
+          focalPoint: 'center',
+          isActive: true,
         },
         {
-          image: '/products/shampoo.jpg',
+          image: '/hero/hero-shampoo-desktop.webp',
+          mobileImage: '/hero/hero-shampoo-mobile.webp',
           title: 'Stronger Roots. Zero Frizz.',
           subtitle:
-            'Biotin + Hydrolyzed Keratin engineered for glossy, manageable hair — delivered across all 77 districts of Nepal.',
+            'Biotin + Hydrolyzed Keratin engineered for glossy, manageable hair — crafted for everyday nourishment.',
           link: '/products/anti-hair-fall-shampoo',
-          buttonText: 'EXPLORE SHAMPOO',
+          buttonText: 'BUY NOW',
+          theme: 'dark',
+          focalPoint: 'center',
+          isActive: true,
         },
       ],
       noticeBarText: 'Free Delivery Over NPR 5,000 • Cash on Delivery & Instant WhatsApp Orders Across Nepal',

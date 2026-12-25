@@ -130,16 +130,17 @@ export default function HomepageManager() {
                 mediaType: 'image',
                 videoUrl: '',
                 posterUrl: '',
-                eyebrow: 'Korean Nano Botox • Official Nepal Store',
+                eyebrow: '',
                 title: '',
                 subtitle: '',
-                link: '/shop',
-                buttonText: 'Shop Now',
+                link: '/products/nano-botox-3-step-combo',
+                buttonText: 'BUY NOW',
                 secondaryLabel: '',
                 secondaryHref: '',
                 theme: 'dark',
                 mediaPosition: 'right',
-                layout: 'showcase',
+                focalPoint: 'center',
+                layout: 'banner',
                 isActive: true,
                 startsAt: null,
                 endsAt: null,
@@ -283,12 +284,13 @@ export default function HomepageManager() {
                                 mediaType: 'image',
                                 theme: 'dark',
                                 mediaPosition: 'right',
-                                layout: 'showcase',
+                                focalPoint: 'center',
+                                layout: 'banner',
                                 isActive: true,
                                 title: '',
                                 subtitle: '',
                                 link: '/shop',
-                                buttonText: 'Shop Now'
+                                buttonText: 'BUY NOW'
                             }));
                             setHeroSlides((prev) => [...prev, ...newSlides]);
                         }}
@@ -390,25 +392,28 @@ export default function HomepageManager() {
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
-                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Hero Layout</label>
-                                            <select
-                                                className="w-full p-2 border rounded-lg text-sm bg-white"
-                                                value={slide.layout || 'showcase'}
-                                                onChange={e => updateHero(i, { layout: e.target.value as 'showcase' | 'banner' })}
-                                            >
-                                                <option value="showcase">Editorial 2-Column (Best for Bottles)</option>
-                                                <option value="banner">Full-Bleed Landscape Banner (16:9)</option>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Media Side</label>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Text Alignment</label>
                                             <select
                                                 className="w-full p-2 border rounded-lg text-sm bg-white"
                                                 value={slide.mediaPosition || 'right'}
                                                 onChange={e => updateHero(i, { mediaPosition: e.target.value as 'left' | 'right' })}
                                             >
-                                                <option value="right">Media Right</option>
-                                                <option value="left">Media Left</option>
+                                                <option value="right">Text Left (Default Editorial)</option>
+                                                <option value="left">Text Right</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Image Focal Point</label>
+                                            <select
+                                                className="w-full p-2 border rounded-lg text-sm bg-white"
+                                                value={slide.focalPoint || 'center'}
+                                                onChange={e => updateHero(i, { focalPoint: e.target.value as any })}
+                                            >
+                                                <option value="center">Center Subject (Default)</option>
+                                                <option value="top">Top Focus</option>
+                                                <option value="bottom">Bottom Focus</option>
+                                                <option value="left">Left Focus</option>
+                                                <option value="right">Right Focus</option>
                                             </select>
                                         </div>
                                     </div>

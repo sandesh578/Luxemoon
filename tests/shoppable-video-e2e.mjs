@@ -352,14 +352,17 @@ async function run() {
     await publicCheckDraft.close();
     await rmCtx.close();
 
-    // ─── 4. FULL 5-VIEWPORT VISUAL, LAYOUT & PERFORMANCE AUDIT ───
-    console.log('10. Running 5-viewport visual, layout, broken-image, and timing audit...');
+    // ─── 4. FULL 8-VIEWPORT HERO FULL-BLEED, LAYOUT & PERFORMANCE AUDIT ───
+    console.log('10. Running 8-viewport full-bleed hero, header separation, layout, and timing audit...');
     const viewports = [
       { name: 'desktop-1440', width: 1440, height: 900 },
+      { name: 'desktop-1366', width: 1366, height: 768 },
       { name: 'laptop-1280', width: 1280, height: 800 },
+      { name: 'tablet-1024', width: 1024, height: 768 },
       { name: 'tablet-768', width: 768, height: 1024 },
+      { name: 'mobile-430', width: 430, height: 932 },
       { name: 'mobile-390', width: 390, height: 844 },
-      { name: 'mobile-360', width: 360, height: 780 },
+      { name: 'mobile-360', width: 360, height: 800 },
     ];
     const routes = ['/', '/shop', '/products/anti-hair-fall-shampoo'];
     const perfResults = [];
@@ -417,23 +420,55 @@ async function run() {
 
         perfResults.push({ viewport: vp.name, route, ...metrics });
 
+        if (route === '/') {
+          // Verify Hero full-bleed background below header & removed unwanted elements across ALL 8 viewports
+          const heroAudit = await page.evaluate(() => {
+            const header = document.querySelector('header');
+            const hero = document.querySelector('#hero-slider');
+            if (!header || !hero) return { ok: false, reason: 'Missing header or #hero-slider' };
+            const hRect = header.getBoundingClientRect();
+            const heroRect = hero.getBoundingClientRect();
+            const visibleImgs = Array.from(hero.querySelectorAll('[aria-hidden="false"] img')).filter(
+              (el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0
+            );
+            const activeImg = visibleImgs[0] || null;
+            const imgRect = activeImg ? activeImg.getBoundingClientRect() : null;
+            const heroText = hero.innerText || '';
+            return {
+              ok: true,
+              heroStartsBelowHeader: heroRect.top >= hRect.bottom - 1,
+              heroCoversWidth: heroRect.width >= window.innerWidth - 1,
+              bgCoversHeroWidth: imgRect ? imgRect.width >= heroRect.width - 2 : false,
+              bgCoversHeroHeight: imgRect ? imgRect.height >= heroRect.height - 2 : false,
+              hasBuyNowCta: /BUY NOW/i.test(heroText),
+              hasUnwantedCodText: /77 Districts COD/i.test(heroText),
+              hasOldExploreText: /EXPLORE SHAMPOO/i.test(heroText),
+            };
+          });
+          assert.equal(heroAudit.ok, true, `Hero audit structure failed at ${vp.name}`);
+          assert.equal(heroAudit.heroStartsBelowHeader, true, `Hero must start strictly below header at ${vp.name}`);
+          assert.equal(heroAudit.heroCoversWidth, true, `Hero width must fill viewport at ${vp.name}`);
+          assert.equal(heroAudit.bgCoversHeroWidth, true, `Hero bg image must span full width at ${vp.name}`);
+          assert.equal(heroAudit.bgCoversHeroHeight, true, `Hero bg image must span full height at ${vp.name}`);
+          assert.equal(heroAudit.hasBuyNowCta, true, `Hero CTA must read BUY NOW at ${vp.name}`);
+          assert.equal(heroAudit.hasUnwantedCodText, false, `77 Districts COD must not appear in hero at ${vp.name}`);
+          assert.equal(heroAudit.hasOldExploreText, false, `EXPLORE SHAMPOO must not appear in hero at ${vp.name}`);
+        }
+
         if (route === '/' && ['desktop-1440', 'tablet-768', 'mobile-390'].includes(vp.name)) {
-          await page.screenshot({ path: path.join(SCREENSHOT_DIR, `home-${vp.name}.png`), fullPage: false });
+          await page.screenshot({ path: path.join(SCREENSHOT_DIR, `hero-slide1-${vp.name}.png`), fullPage: false });
           if (vp.name === 'desktop-1440') {
-            // Verify Hero interactive next slide + Community click-to-center & arrow controls
+            // Verify Hero interactive next slide + slide 2 visual + BUY NOW navigation
             const heroNext = page.getByRole('button', { name: 'Next slide' });
             if (await heroNext.isVisible().catch(() => false)) {
               await heroNext.click();
-              await page.waitForTimeout(350);
+              await page.waitForTimeout(550);
+              await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'hero-slide2-desktop-1440.png'), fullPage: false });
               await page.getByRole('button', { name: 'Previous slide' }).click();
-              await page.waitForTimeout(350);
-            }
-            const newArrivalsEl = page.locator('#new-arrivals');
-            if (await newArrivalsEl.isVisible().catch(() => false)) {
-              await newArrivalsEl.scrollIntoViewIfNeeded();
               await page.waitForTimeout(450);
-              await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'new-arrivals-1440.png') });
             }
+            const heroCtaHref = await page.locator('#hero-slider [aria-hidden="false"] a').first().getAttribute('href');
+            assert.ok(heroCtaHref && heroCtaHref.startsWith('/products/'), `Hero CTA should link to a product route, got ${heroCtaHref}`);
             await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'home-full-1440.png'), fullPage: true });
           }
           const sec = page.locator('#community-showcase');

@@ -4,6 +4,7 @@ export type HeroSlideTheme = 'dark' | 'light';
 export type HeroMediaType = 'image' | 'video';
 export type HeroMediaPosition = 'left' | 'right';
 export type HeroSlideLayout = 'showcase' | 'banner';
+export type HeroFocalPoint = 'center' | 'top' | 'bottom' | 'left' | 'right';
 
 export interface HeroSlideConfig {
   image: string;
@@ -20,6 +21,7 @@ export interface HeroSlideConfig {
   secondaryHref?: string;
   theme?: HeroSlideTheme;
   mediaPosition?: HeroMediaPosition;
+  focalPoint?: HeroFocalPoint;
   layout?: HeroSlideLayout;
   isActive?: boolean;
   startsAt?: string | null;
@@ -85,6 +87,11 @@ export function sanitizeHeroSlide(raw: unknown): HeroSlideConfig | null {
   const theme: HeroSlideTheme = s.theme === 'light' ? 'light' : 'dark';
   const mediaPosition: HeroMediaPosition = s.mediaPosition === 'left' ? 'left' : 'right';
   const layout: HeroSlideLayout = s.layout === 'banner' ? 'banner' : 'showcase';
+  const validFocals = new Set(['center', 'top', 'bottom', 'left', 'right']);
+  const focalPoint: HeroFocalPoint =
+    typeof s.focalPoint === 'string' && validFocals.has(s.focalPoint)
+      ? (s.focalPoint as HeroFocalPoint)
+      : 'center';
 
   const safeImage = sanitizeExternalHref(typeof s.image === 'string' ? s.image : null) || '';
   const safeMobileImage = sanitizeExternalHref(typeof s.mobileImage === 'string' ? s.mobileImage : null) || '';
@@ -101,7 +108,7 @@ export function sanitizeHeroSlide(raw: unknown): HeroSlideConfig | null {
     title: cleanShortText(s.title, 140),
     subtitle: cleanShortText(s.subtitle, 320),
     link: sanitizeExternalHref(typeof s.link === 'string' ? s.link : null) || '/shop',
-    buttonText: cleanShortText(s.buttonText, 50) || 'SHOP NOW',
+    buttonText: cleanShortText(s.buttonText, 50) || 'BUY NOW',
     ...(cleanShortText(s.secondaryLabel, 50)
       ? {
           secondaryLabel: cleanShortText(s.secondaryLabel, 50),
@@ -111,6 +118,7 @@ export function sanitizeHeroSlide(raw: unknown): HeroSlideConfig | null {
       : {}),
     theme,
     mediaPosition,
+    focalPoint,
     layout,
     isActive: s.isActive !== false,
     startsAt: parseIsoDateOrNull(s.startsAt),
