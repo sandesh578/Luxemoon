@@ -21,7 +21,7 @@ export const Footer = () => {
   const tiktokHref = sanitizeExternalHref(config.tiktokUrl);
 
   return (
-    <footer className="bg-[#2E1F15] text-stone-300 pt-12 md:pt-14 pb-20 md:pb-10 px-4">
+    <footer className="bg-[#2E1F15] text-stone-300 pt-10 md:pt-12 pb-16 md:pb-6 px-4">
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-12">
         <div className="space-y-4">
           {config.logoUrl ? (
@@ -187,7 +187,7 @@ export const Footer = () => {
           </ul>
         </div>
       </div>
-      <div className="max-w-7xl mx-auto mt-10 md:mt-12 pt-6 border-t border-stone-800 text-center text-xs text-stone-400">
+      <div className="max-w-7xl mx-auto mt-8 md:mt-10 pt-5 border-t border-stone-800 text-center text-xs text-stone-400">
         &copy; {new Date().getFullYear()} {config.storeName}. {t('footer.allRightsReserved')}
       </div>
     </footer>

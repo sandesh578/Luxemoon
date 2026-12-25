@@ -223,7 +223,7 @@ export default async function AdminProducts({
             href={`/admin/products/${product.id}`}
             className="bg-white rounded-2xl shadow-sm border border-stone-200 overflow-hidden hover:shadow-md hover:border-amber-300 transition-all group"
           >
-            <div className="relative aspect-square bg-stone-100">
+            <div className="relative aspect-square bg-[#FBF7F1] p-2 border-b border-stone-100">
               {product.images[0] && (
                 <OptimizedImage
                   src={product.images[0]}
@@ -231,7 +231,7 @@ export default async function AdminProducts({
                   fill
                   quality={85}
                   priority={idx < 4}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  className="w-full h-full object-contain p-1 group-hover:scale-105 transition-transform duration-500"
                   sizes="(max-width: 768px) 50vw, 25vw"
                 />
               )}

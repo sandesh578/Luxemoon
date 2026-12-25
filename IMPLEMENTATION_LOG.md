@@ -132,3 +132,12 @@
 - **Verification**: `typecheck`, `lint`, `test:unit` (4 suites incl. `filterActiveHeroSlides` & `normalizeHomepageSections`), `build` (`159M` / `148,846,143` bytes), `seed`, `test:smoke`, `test:auth-flow`, `test:e2e`, `test:prod` (2,000+ scale check), `test:video` (5-viewport `1440`..`360` zero overflow / zero broken images), and full-page screenshot audit: ALL PASS.
 
 ---
+
+## Post-Polish UI, Typography, Wishlist Variant Safety & Footer Balance (`2026-12-25`)
+- **Status**: Complete & Verified Locally (Not Pushed to Remote/Production)
+- **Gaps Found & Fixed**:
+  1. **Oldstyle Numeral `0` Looking Like `o`**: Added `font-variant-numeric: lining-nums tabular-nums;` in `app/globals.css` (`@layer base` for `body, h1, h2, h3, h4, .font-serif`) so serif counters like `My Wishlist (0)` render full-height zero numerals.
+  2. **Wishlist Variant Bypass & Image Cropping (`app/wishlist/page.tsx`)**: Replaced raw `addToCart(...)` with `<QuickAddButton>` to enforce variant selection and stock/discount rules, and updated product thumbnails to `bg-[#FBF7F1] p-3 border-b border-stone-100` with `object-contain` so product labels are uncropped.
+  3. **Cropped Bottle Typography in Admin Products & PDP Cards (`app/admin/products/page.tsx`, `app/products/[slug]/ProductPageClient.tsx`)**: Updated `/admin/products` grid cards plus PDP **Frequently Bought Together** and **Recently Viewed** cards from `object-cover` to `#FBF7F1` framed `object-contain`.
+  4. **Footer Bottom Whitespace (`components/Footer.tsx`)**: Tightened vertical spacing (`pt-10 md:pt-12 pb-16 md:pb-6`, `mt-8 md:mt-10 pt-5`) to balance the desktop copyright row while keeping mobile clearance above the floating WhatsApp widget.
+- **Verification**: Re-ran `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run build` (`.next/standalone` = `158M`), `npm run seed`, `npm run test:smoke`, `npm run test:auth-flow`, `npm run test:e2e`, `npm run test:prod` (2,000+ scale benchmark), `npm run test:video` (8 viewports / 24 checks), and visual screenshot verification on `http://127.0.0.1:3000` — ALL PASSED.

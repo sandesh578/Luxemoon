@@ -716,8 +716,8 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                 return (
                                 <div key={rp.id} className="rounded-2xl border border-stone-100 p-4 bg-stone-50/60 lux-hover-lift">
                                     <Link href={`/products/${rp.slug}`} className="block">
-                                        <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-white mb-3">
-                                            <Image src={optimizeImage(rp.images[0])} alt={rp.name} fill sizes="(max-width:768px) 100vw, 33vw" className="object-cover" />
+                                        <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-[#FBF7F1] p-2 border border-stone-200/70 mb-3">
+                                            <Image src={optimizeImage(rp.images[0])} alt={rp.name} fill sizes="(max-width:768px) 100vw, 33vw" className="object-contain p-1" />
                                         </div>
                                         <h4 className="font-bold text-stone-900 text-sm line-clamp-2">{rp.name}</h4>
                                         <p className="text-sm text-stone-600 mt-1">{formatPrice(rpFinal)}</p>
@@ -739,8 +739,8 @@ export default function ProductPageClient({ product }: { product: ProductData })
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                         {recentlyViewed.map((rp) => (
                             <Link key={rp.id} href={`/products/${rp.slug}`} className="rounded-2xl border border-stone-100 bg-white p-3 hover:shadow-lg transition-shadow">
-                                <div className="relative aspect-square rounded-xl overflow-hidden mb-3">
-                                    <Image src={optimizeImage(rp.images[0])} alt={rp.name} fill sizes="(max-width:768px) 50vw, 25vw" className="object-cover" />
+                                <div className="relative aspect-square rounded-xl overflow-hidden bg-[#FBF7F1] p-1.5 border border-stone-100 mb-3">
+                                    <Image src={optimizeImage(rp.images[0])} alt={rp.name} fill sizes="(max-width:768px) 50vw, 25vw" className="object-contain p-1" />
                                 </div>
                                 <p className="text-sm font-semibold text-stone-900 line-clamp-2">{rp.name}</p>
                             </Link>

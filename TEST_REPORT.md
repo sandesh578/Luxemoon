@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-25  
 **Branch**: `luxemoonNepal`  
-**Target Build**: Next.js `15.5.29` Standalone (`.next/standalone` = `159M` / `149,092,651` bytes)  
+**Target Build**: Next.js `15.5.29` Standalone (`.next/standalone` = `158M`)  
 **Target Server**: `http://127.0.0.1:3000` backed by local PostgreSQL (`localhost:5432`)
 
 ---
@@ -14,7 +14,7 @@
 | TypeScript | `npm run typecheck` (`tsc --noEmit`) | Entire workspace | PASS (`0` errors) |
 | ESLint | `npm run lint` (`next lint`) | Entire workspace | PASS (`0` warnings/errors) |
 | Unit Tests | `npm run test:unit` | `review-validation.test.ts`, `nepal-commerce.test.ts`, `security.test.ts`, `shoppable-video.test.ts` (incl. `filterActiveHeroSlides` scheduling, `focalPoint`, & `normalizeHomepageSections`) | PASS (`4/4` files passed) |
-| Production Build | `npm run build` | `next build && node scripts/prepare-standalone.js` | PASS (`49/49` static pages, `.next/standalone` = `159M` / `149,092,651` bytes < `230,686,720` byte Amplify cap) |
+| Production Build | `npm run build` | `next build && node scripts/prepare-standalone.js` | PASS (`49/49` static pages, `.next/standalone` = `158M` < `230,686,720` byte Amplify cap) |
 
 ---
 
@@ -25,7 +25,7 @@
 | API & Security Smoke | `npm run test:smoke` | Public endpoints, security checks, health route | PASS |
 | Auth Flow Smoke | `npm run test:auth-flow` | Signup, login, logout, customer session isolation | PASS |
 | Core Browser E2E | `npm run test:e2e` | Storefront NPR/language toggle, WhatsApp quick order, Outside-Valley checkout + QR pay, RBAC guard, Admin Command Center, order operations & audit log | PASS |
-| Production & 2K+ Scale E2E | `npm run test:prod` | Security headers (`nosniff`, `DENY`, `referrer-policy`), CDN `s-maxage`, sitemap/robots, `401` auth guards, honeypot, idempotency, province/district mismatch, stock boundaries, coupons, reviews, messages, blacklist, plus 2,000 orders + 400 users/reviews/messages scale benchmark (`GET /`: `18ms`, `GET /shop`: `6ms`, `GET /admin`: `13ms`, CSV export: `37ms`) | PASS |
+| Production & 2K+ Scale E2E | `npm run test:prod` | Security headers (`nosniff`, `DENY`, `referrer-policy`), CDN `s-maxage`, sitemap/robots, `401` auth guards, honeypot, idempotency, province/district mismatch, stock boundaries, coupons, reviews, messages, blacklist, plus 2,000 orders + 400 users/reviews/messages scale benchmark (`GET /`: `18ms`, `GET /shop`: `7ms`, `GET /admin`: `11ms`, CSV export: `37ms`) | PASS |
 | Full-Bleed Hero, Video Showcase & 8-Viewport E2E | `npm run test:video` | `401`/`403` guards on `/api/upload` & `/api/upload/delete`; disguised `malicious.mp4` UI rejection; `/admin/videos` Draft vs Published visibility, status filters, live card preview modal, Publish/Feature/Reorder/Delete ConfirmModal, editable heading, reference-guarded deletion skip, required `QuickAddButton` variant modal, broken video fallback, `prefers-reduced-motion`, full-bleed Hero coverage below `<header>`, `BUY NOW` CTA product link, removal of `77 Districts COD`/`EXPLORE SHAMPOO`, & `0` overflow / `0` broken images across 8 viewports | PASS |
 
 ---
@@ -61,4 +61,4 @@ Measured in headless Chromium against `http://127.0.0.1:3000`:
 | `360x800` | `/shop` | `false` | `4` | `40` | `31` | `0` | `0` |
 | `360x800` | `/products/anti-hair-fall-shampoo` | `false` | `6` | `48` | `40` | `0` | `0` |
 
-`/admin/videos` was additionally verified for `0` horizontal overflow at `1440x900`, `1280x800`, `768x1024`, and `390x844`.
+`/admin/videos` was additionally verified for `0` horizontal overflow at `1440x900`, `1280x800`, `768x1024`, and `390x844`. Latest post-polish 8-viewport sweep (`desktop-1440` through `mobile-360` across `/`, `/shop`, `/products/anti-hair-fall-shampoo`) confirmed `0` overflow and `0` broken images across all 24 checks (`GET /` 1440 TTFB `19ms`, FCP `84ms`, DOM Complete `68ms`), plus clean post-fix visual checks of `/wishlist`, `/products/anti-hair-fall-shampoo` (`Frequently Bought Together`), `/admin/products`, and `/` (`Footer`).
