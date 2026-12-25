@@ -283,7 +283,7 @@ export default function ProductPageClient({ product }: { product: ProductData })
                 {/* Image Gallery */}
                 <div className="w-full md:w-1/2 space-y-4">
                     <div
-                        className="relative w-full pt-[100%] rounded-[28px] overflow-hidden bg-stone-100 group shadow-[0_20px_60px_rgba(92,58,33,0.15)]"
+                        className="relative w-full pt-[100%] rounded-[28px] overflow-hidden bg-[#FBF7F1] border border-stone-200/75 group shadow-[var(--lm-shadow-soft)]"
                         onTouchStart={onTouchStart}
                         onTouchMove={onTouchMove}
                         onTouchEnd={onTouchEnd}
@@ -302,7 +302,7 @@ export default function ProductPageClient({ product }: { product: ProductData })
                                 quality={85}
                                 sizes="(max-width: 1024px) 100vw, 50vw"
                                 priority
-                                className="object-cover transition-transform duration-500 md:group-hover:scale-110"
+                                className="object-contain p-3 transition-transform duration-500 md:group-hover:scale-105"
                             />
                         )}
                         {mediaCount > 1 && (

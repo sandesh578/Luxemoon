@@ -60,7 +60,7 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
   { key: 'threeStep', label: 'Nano Botox 3-Step Routine', isVisible: true, sortOrder: 3 },
   { key: 'featuredCollections', label: 'Featured Collections Rail', isVisible: true, sortOrder: 4 },
   { key: 'newArrivals', label: 'New Arrivals Rail', isVisible: true, sortOrder: 5 },
-  { key: 'banners', label: 'Promotional Campaign Banners', isVisible: true, sortOrder: 6 },
+  { key: 'banners', label: 'Promotional Campaign Banners', isVisible: false, sortOrder: 6 },
   { key: 'community', label: 'Loved by the Community Showcase', isVisible: true, sortOrder: 7 },
   { key: 'concierge', label: 'WhatsApp & Nepal Delivery Concierge', isVisible: true, sortOrder: 8 },
   { key: 'brandValues', label: 'Brand Values Band', isVisible: true, sortOrder: 9 },

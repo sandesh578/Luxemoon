@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Phone, Mail, MapPin, MessageCircle, Send, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Phone, Mail, MapPin, MessageCircle, Send, CheckCircle2, AlertCircle, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfig, useI18n } from '@/components/Providers';
 import { buildWhatsAppUrl, renderWhatsAppTemplate, resolveWhatsAppTemplates } from '@/lib/whatsapp';
@@ -141,36 +141,35 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
     };
 
     return (
-        <div className="min-h-screen bg-stone-50/50 pb-24">
+        <div className="min-h-screen bg-[#FAF8F5] pb-20">
             {/* Hero Header */}
-            <section className="relative px-4 pt-20 pb-16 overflow-hidden flex flex-col items-center justify-center text-center">
-                <div className="absolute inset-0 bg-gradient-to-b from-[#F6EFE7] to-stone-50/50 -z-10" />
-                <div className="animate-in fade-in slide-in-from-bottom-4 duration-1000 ease-out max-w-2xl mx-auto space-y-6">
-                    <span className="text-amber-600 font-bold text-xs tracking-widest uppercase">{t('contact.heroTag')}</span>
-                    <h1 className="font-serif text-5xl md:text-6xl font-bold text-[#5C3A21] leading-tight">{t('contact.heroTitle')}</h1>
-                    <p className="text-stone-600 text-lg md:text-xl">
+            <section className="relative px-4 pt-12 pb-8 md:pt-14 md:pb-10 overflow-hidden flex flex-col items-center justify-center text-center">
+                <div className="max-w-2xl mx-auto space-y-3">
+                    <span className="text-[#A8611E] font-bold text-[11px] tracking-[0.25em] uppercase block">{t('contact.heroTag')}</span>
+                    <h1 className="font-serif text-4xl md:text-5xl font-bold text-[#2E1F15] leading-tight">{t('contact.heroTitle')}</h1>
+                    <p className="text-[#5C3A21]/80 text-sm sm:text-base md:text-lg max-w-xl mx-auto">
                         {t('contact.heroBody')}
                     </p>
                 </div>
             </section>
 
-            <div className="max-w-7xl mx-auto px-4 mt-8">
-                <div className="flex flex-col lg:flex-row gap-8 xl:gap-16">
+            <div className="max-w-6xl mx-auto px-4 mt-2">
+                <div className="flex flex-col lg:flex-row gap-8 xl:gap-12">
 
                     {/* Form Side */}
-                    <div className="flex-1 lg:max-w-2xl order-2 lg:order-1 animate-in fade-in slide-in-from-left-8 duration-1000 delay-150">
-                        <div className="bg-white rounded-[40px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-stone-100 p-8 md:p-12 overflow-hidden relative">
+                    <div className="flex-1 lg:max-w-2xl order-2 lg:order-1">
+                        <div className="bg-white rounded-[28px] shadow-[var(--lm-shadow-soft)] border border-stone-200/80 p-6 sm:p-8 md:p-10 overflow-hidden relative">
 
                             {/* Decorative top bar */}
-                            <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-amber-200 via-[#C7782A] to-amber-200" />
+                            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-amber-200 via-[#C68A3C] to-amber-200" />
 
                             {isSuccess ? (
-                                <div className="flex flex-col items-center justify-center text-center py-16 space-y-6 animate-in zoom-in-95 duration-500">
-                                    <div className="w-24 h-24 bg-amber-50 rounded-full flex items-center justify-center mb-4">
-                                        <CheckCircle2 className="w-12 h-12 text-[#C7782A]" />
+                                <div className="flex flex-col items-center justify-center text-center py-14 space-y-5">
+                                    <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mb-2">
+                                        <CheckCircle2 className="w-10 h-10 text-[#C68A3C]" />
                                     </div>
-                                    <h3 className="font-serif text-3xl font-bold text-[#5C3A21]">{t('contact.messageReceived')}</h3>
-                                    <p className="text-stone-600 text-lg max-w-sm mx-auto">
+                                    <h3 className="font-serif text-3xl font-bold text-[#2E1F15]">{t('contact.messageReceived')}</h3>
+                                    <p className="text-stone-600 text-base max-w-sm mx-auto">
                                         {t('contact.messageReceivedBody')}
                                     </p>
                                     <button
@@ -178,82 +177,85 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                                             setIsSuccess(false);
                                             setFormData({ name: '', email: '', phone: '', subject: 'Product Query', message: '' });
                                         }}
-                                        className="mt-8 px-8 py-3 bg-stone-100 text-stone-700 font-bold rounded-full hover:bg-stone-200 transition-colors"
+                                        className="mt-4 px-8 py-3 bg-[#2E1F15] text-white text-xs font-bold uppercase tracking-wider rounded-full hover:bg-[#4A3222] transition-colors"
                                     >
                                         {t('contact.sendAnother')}
                                     </button>
                                 </div>
                             ) : (
-                                <form onSubmit={handleSubmit} className="space-y-6">
-                                    <h2 className="font-serif text-3xl font-bold text-[#5C3A21] mb-8">{t('contact.sendMessage')}</h2>
+                                <form onSubmit={handleSubmit} className="space-y-5">
+                                    <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2E1F15] mb-6">{t('contact.sendMessage')}</h2>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <div className="space-y-2">
-                                            <label className="block text-xs font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.fullName')} *</label>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        <div className="space-y-1.5">
+                                            <label className="block text-[11px] font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.fullName')} *</label>
                                             <input
                                                 name="name"
                                                 value={formData.name}
                                                 onChange={handleChange}
                                                 onBlur={(e) => validateField('name', e.target.value)}
-                                                className={`w-full bg-[#F6EFE7]/50 border-none rounded-2xl px-5 py-4 text-sm focus:ring-2 focus:ring-[#C7782A]/50 transition-all ${errors.name ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
+                                                className={`w-full bg-[#FAF8F5] border border-stone-200/90 rounded-xl px-4 py-3.5 text-sm text-[#2E1F15] focus:bg-white focus:outline-none focus:border-[#C68A3C] focus:ring-2 focus:ring-[#C68A3C]/20 transition-all ${errors.name ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
                                                 placeholder={t('contact.placeholderName')}
                                             />
                                             {errors.name && <span className="text-red-500 text-xs font-medium flex items-center gap-1 mt-1"><AlertCircle className="w-3 h-3" />{errors.name}</span>}
                                         </div>
 
-                                        <div className="space-y-2">
-                                            <label className="block text-xs font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.emailOptional')}</label>
+                                        <div className="space-y-1.5">
+                                            <label className="block text-[11px] font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.emailOptional')}</label>
                                             <input
                                                 name="email"
                                                 value={formData.email}
                                                 onChange={handleChange}
                                                 onBlur={(e) => validateField('email', e.target.value)}
-                                                className={`w-full bg-[#F6EFE7]/50 border-none rounded-2xl px-5 py-4 text-sm focus:ring-2 focus:ring-[#C7782A]/50 transition-all ${errors.email ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
+                                                className={`w-full bg-[#FAF8F5] border border-stone-200/90 rounded-xl px-4 py-3.5 text-sm text-[#2E1F15] focus:bg-white focus:outline-none focus:border-[#C68A3C] focus:ring-2 focus:ring-[#C68A3C]/20 transition-all ${errors.email ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
                                                 placeholder="hello@example.com"
                                             />
                                             {errors.email && <span className="text-red-500 text-xs font-medium flex items-center gap-1 mt-1"><AlertCircle className="w-3 h-3" />{errors.email}</span>}
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <div className="space-y-2">
-                                            <label className="block text-xs font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.phoneNumber')} *</label>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        <div className="space-y-1.5">
+                                            <label className="block text-[11px] font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.phoneNumber')} *</label>
                                             <input
                                                 name="phone"
                                                 value={formData.phone}
                                                 onChange={handleChange}
                                                 onBlur={(e) => validateField('phone', e.target.value)}
-                                                className={`w-full bg-[#F6EFE7]/50 border-none rounded-2xl px-5 py-4 text-sm focus:ring-2 focus:ring-[#C7782A]/50 transition-all ${errors.phone ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
+                                                className={`w-full bg-[#FAF8F5] border border-stone-200/90 rounded-xl px-4 py-3.5 text-sm text-[#2E1F15] focus:bg-white focus:outline-none focus:border-[#C68A3C] focus:ring-2 focus:ring-[#C68A3C]/20 transition-all ${errors.phone ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
                                                 placeholder="98XXXXXXXX"
                                             />
                                             {errors.phone && <span className="text-red-500 text-xs font-medium flex items-center gap-1 mt-1"><AlertCircle className="w-3 h-3" />{errors.phone}</span>}
                                         </div>
 
-                                        <div className="space-y-2">
-                                            <label className="block text-xs font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.subject')} *</label>
-                                            <select
-                                                name="subject"
-                                                value={formData.subject}
-                                                onChange={handleChange}
-                                                className="w-full bg-[#F6EFE7]/50 border-none rounded-2xl px-5 py-4 text-sm focus:ring-2 focus:ring-[#C7782A]/50 transition-all outline-none"
-                                            >
-                                                <option value="Product Query">{t('contact.subjectProductQuery')}</option>
-                                                <option value="Order Issue">{t('contact.subjectOrderIssue')}</option>
-                                                <option value="Collaboration">{t('contact.subjectCollaboration')}</option>
-                                                <option value="Other">{t('contact.subjectOther')}</option>
-                                            </select>
+                                        <div className="space-y-1.5">
+                                            <label className="block text-[11px] font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.subject')} *</label>
+                                            <div className="relative">
+                                                <select
+                                                    name="subject"
+                                                    value={formData.subject}
+                                                    onChange={handleChange}
+                                                    className="appearance-none w-full bg-[#FAF8F5] border border-stone-200/90 rounded-xl pl-4 pr-10 py-3.5 text-sm text-[#2E1F15] focus:bg-white focus:outline-none focus:border-[#C68A3C] focus:ring-2 focus:ring-[#C68A3C]/20 transition-all cursor-pointer"
+                                                >
+                                                    <option value="Product Query">{t('contact.subjectProductQuery')}</option>
+                                                    <option value="Order Issue">{t('contact.subjectOrderIssue')}</option>
+                                                    <option value="Collaboration">{t('contact.subjectCollaboration')}</option>
+                                                    <option value="Other">{t('contact.subjectOther')}</option>
+                                                </select>
+                                                <ChevronDown className="w-4 h-4 text-[#5C3A21]/70 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <div className="space-y-2 pt-2">
-                                        <label className="block text-xs font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.yourMessage')} *</label>
+                                    <div className="space-y-1.5 pt-1">
+                                        <label className="block text-[11px] font-bold text-[#5C3A21] uppercase tracking-widest">{t('contact.yourMessage')} *</label>
                                         <textarea
                                             name="message"
                                             value={formData.message}
                                             onChange={handleChange}
                                             onBlur={(e) => validateField('message', e.target.value)}
                                             rows={5}
-                                            className={`w-full bg-[#F6EFE7]/50 border-none rounded-3xl px-5 py-4 text-sm focus:ring-2 focus:ring-[#C7782A]/50 transition-all resize-none ${errors.message ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
+                                            className={`w-full bg-[#FAF8F5] border border-stone-200/90 rounded-2xl px-4 py-3.5 text-sm text-[#2E1F15] focus:bg-white focus:outline-none focus:border-[#C68A3C] focus:ring-2 focus:ring-[#C68A3C]/20 transition-all resize-none ${errors.message ? 'ring-2 ring-red-400 bg-red-50' : ''}`}
                                             placeholder={t('contact.placeholderMessage')}
                                         />
                                         {errors.message && <span className="text-red-500 text-xs font-medium flex items-center gap-1 mt-1"><AlertCircle className="w-3 h-3" />{errors.message}</span>}
@@ -262,7 +264,7 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                                     <button
                                         type="submit"
                                         disabled={isSubmitting}
-                                        className="w-full py-5 bg-[#5C3A21] text-white font-bold rounded-2xl hover:bg-[#462c19] disabled:opacity-70 transition-all shadow-xl shadow-[#5C3A21]/10 active:scale-[0.98] flex items-center justify-center gap-2 mt-4"
+                                        className="w-full py-4 bg-[#2E1F15] text-white text-xs sm:text-sm font-bold tracking-wider rounded-xl hover:bg-[#4A3222] disabled:opacity-70 transition-all shadow-md active:scale-[0.99] flex items-center justify-center gap-2 mt-2"
                                     >
                                         {isSubmitting ? (
                                             <>
@@ -271,57 +273,57 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                                             </>
                                         ) : (
                                             <>
-                                                <Send className="w-5 h-5" /> {t('contact.sendMessageBtn').toUpperCase()}
+                                                <Send className="w-4 h-4" /> {t('contact.sendMessageBtn').toUpperCase()}
                                             </>
                                         )}
                                     </button>
-                                    <p className="text-center text-[10px] text-stone-400 uppercase tracking-wider font-bold mt-4">Rate-limited &amp; spam-protected</p>
+                                    <p className="text-center text-[10px] text-stone-400 uppercase tracking-wider font-bold mt-3">Rate-limited &amp; spam-protected</p>
                                 </form>
                             )}
                         </div>
                     </div>
 
                     {/* Action Cards Side */}
-                    <div className="flex-1 lg:w-96 order-1 lg:order-2 space-y-6 animate-in fade-in slide-in-from-right-8 duration-1000 delay-300">
-                        <h3 className="font-serif text-2xl font-bold text-[#5C3A21] mb-6 pt-2">{t('contact.directContact')}</h3>
+                    <div className="flex-1 lg:w-96 order-1 lg:order-2 space-y-4">
+                        <h3 className="font-serif text-2xl font-bold text-[#2E1F15] mb-3">{t('contact.directContact')}</h3>
 
-                        <a href={`tel:${livePhone.replace(/[\s-]/g, '')}`} className="group flex items-center gap-5 p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-[#C7782A]/30 transition-all duration-300 transform hover:-translate-y-1">
-                            <div className="w-14 h-14 bg-[#F6EFE7] rounded-full flex items-center justify-center group-hover:bg-[#C7782A] group-hover:text-white transition-colors">
-                                <Phone className="w-6 h-6 text-[#5C3A21] group-hover:text-white transition-colors" />
+                        <a href={`tel:${livePhone.replace(/[\s-]/g, '')}`} className="group flex items-center gap-4 p-5 bg-white rounded-2xl border border-stone-200/80 shadow-[var(--lm-shadow-soft)] hover:border-[#C68A3C]/40 transition-all duration-300">
+                            <div className="w-12 h-12 bg-[#FAF8F5] rounded-full flex items-center justify-center group-hover:bg-[#C68A3C] group-hover:text-white transition-colors shrink-0">
+                                <Phone className="w-5 h-5 text-[#2E1F15] group-hover:text-white transition-colors" />
                             </div>
                             <div>
-                                <h4 className="font-bold text-[#5C3A21] text-lg">{t('contact.callUs')}</h4>
+                                <h4 className="font-bold text-[#2E1F15] text-base">{t('contact.callUs')}</h4>
                                 <p className="text-sm text-stone-500 font-medium">{livePhone}</p>
                             </div>
                         </a>
 
-                        <a href={cleanWhatsAppUrl} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-5 p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-[#C7782A]/30 transition-all duration-300 transform hover:-translate-y-1">
-                            <div className="w-14 h-14 bg-[#F6EFE7] rounded-full flex items-center justify-center group-hover:bg-[#25D366] group-hover:text-white transition-colors">
-                                <MessageCircle className="w-6 h-6 text-[#5C3A21] group-hover:text-white transition-colors" />
+                        <a href={cleanWhatsAppUrl} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-4 p-5 bg-white rounded-2xl border border-stone-200/80 shadow-[var(--lm-shadow-soft)] hover:border-[#25D366]/40 transition-all duration-300">
+                            <div className="w-12 h-12 bg-[#FAF8F5] rounded-full flex items-center justify-center group-hover:bg-[#25D366] group-hover:text-white transition-colors shrink-0">
+                                <MessageCircle className="w-5 h-5 text-[#2E1F15] group-hover:text-white transition-colors" />
                             </div>
                             <div>
-                                <h4 className="font-bold text-[#5C3A21] text-lg">{t('contact.whatsapp')}</h4>
+                                <h4 className="font-bold text-[#2E1F15] text-base">{t('contact.whatsapp')}</h4>
                                 <p className="text-sm text-stone-500 font-medium">{liveWhatsApp || t('contact.messageDirectly')}</p>
                             </div>
                         </a>
 
-                        <a href={`mailto:${liveEmail}`} className="group flex items-center gap-5 p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-[#C7782A]/30 transition-all duration-300 transform hover:-translate-y-1">
-                            <div className="w-14 h-14 bg-[#F6EFE7] rounded-full flex items-center justify-center group-hover:bg-[#C7782A] group-hover:text-white transition-colors">
-                                <Mail className="w-6 h-6 text-[#5C3A21] group-hover:text-white transition-colors" />
+                        <a href={`mailto:${liveEmail}`} className="group flex items-center gap-4 p-5 bg-white rounded-2xl border border-stone-200/80 shadow-[var(--lm-shadow-soft)] hover:border-[#C68A3C]/40 transition-all duration-300">
+                            <div className="w-12 h-12 bg-[#FAF8F5] rounded-full flex items-center justify-center group-hover:bg-[#C68A3C] group-hover:text-white transition-colors shrink-0">
+                                <Mail className="w-5 h-5 text-[#2E1F15] group-hover:text-white transition-colors" />
                             </div>
                             <div>
-                                <h4 className="font-bold text-[#5C3A21] text-lg">{t('contact.emailDirectly')}</h4>
+                                <h4 className="font-bold text-[#2E1F15] text-base">{t('contact.emailDirectly')}</h4>
                                 <p className="text-sm text-stone-500 font-medium">{liveEmail}</p>
                             </div>
                         </a>
 
-                        <div className="flex flex-col p-6 bg-white rounded-3xl border border-stone-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] transition-all duration-300 group">
-                            <a href={`https://maps.google.com/?q=${encodeURIComponent(liveAddress)}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-5 mb-5 cursor-pointer">
-                                <div className="w-14 h-14 bg-[#F6EFE7] rounded-full flex items-center justify-center group-hover:bg-[#C7782A] group-hover:text-white transition-colors flex-shrink-0">
-                                    <MapPin className="w-6 h-6 text-[#5C3A21] group-hover:text-white transition-colors" />
+                        <div className="flex flex-col p-5 bg-white rounded-2xl border border-stone-200/80 shadow-[var(--lm-shadow-soft)] transition-all duration-300 group">
+                            <a href={`https://maps.google.com/?q=${encodeURIComponent(liveAddress)}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 mb-4 cursor-pointer">
+                                <div className="w-12 h-12 bg-[#FAF8F5] rounded-full flex items-center justify-center group-hover:bg-[#C68A3C] group-hover:text-white transition-colors shrink-0">
+                                    <MapPin className="w-5 h-5 text-[#2E1F15] group-hover:text-white transition-colors" />
                                 </div>
                                 <div>
-                                    <h4 className="font-bold text-[#5C3A21] text-lg hover:underline decoration-[#C7782A]">{t('contact.visitOffice')}</h4>
+                                    <h4 className="font-bold text-[#2E1F15] text-base hover:underline decoration-[#C68A3C]">{t('contact.visitOffice')}</h4>
                                     <p className="text-sm text-stone-500 font-medium">{liveAddress}</p>
                                 </div>
                             </a>
@@ -330,7 +332,7 @@ export default function ContactClient({ config }: { config: ContactConfig }) {
                                     href={`https://maps.google.com/?q=${encodeURIComponent(liveAddress)}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="w-full py-2.5 px-4 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-stone-700 hover:border-amber-500 text-center transition"
+                                    className="w-full py-2.5 px-4 rounded-xl bg-[#FAF8F5] border border-stone-200 text-xs font-bold text-[#2E1F15] hover:border-[#C68A3C] text-center transition"
                                 >
                                     Open in Google Maps
                                 </a>
