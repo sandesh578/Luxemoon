@@ -509,15 +509,15 @@ export function ShopClient({
                         />
                       )}
 
-                      <div className="absolute top-4 left-4 flex flex-col gap-2">
+                      <div className="absolute top-2.5 left-2.5 flex flex-col gap-1.5">
                         {product.isFeatured && (
-                          <span className="text-[10px] font-bold bg-amber-500/90 text-white px-2 py-1 rounded-full flex items-center gap-1 backdrop-blur-sm shadow-lg">
+                          <span className="text-[9px] sm:text-[10px] font-bold bg-amber-500/95 text-white px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
                             <Star className="w-2 h-2 fill-current" />{' '}
                             {t('shopPage.bestseller').toUpperCase()}
                           </span>
                         )}
                         {product.originalPrice && product.originalPrice > displayPrice && (
-                          <span className="text-[10px] font-bold bg-red-600 text-white px-3 py-1 rounded-full shadow-lg">
+                          <span className="text-[9px] sm:text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full shadow-sm">
                             {t('shopPage.offer').toUpperCase()}
                           </span>
                         )}

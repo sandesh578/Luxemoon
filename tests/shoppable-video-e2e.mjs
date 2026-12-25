@@ -158,8 +158,9 @@ async function run() {
     await adminPage.getByPlaceholder('e.g. 3-Step Nano Botox Shine Routine').fill(videoTitle);
     await adminPage.getByPlaceholder('e.g. @aavya.ktm').fill('@e2e.nepal');
     await adminPage.getByPlaceholder('e.g. Step 2 • 10-Min Hair Mask').fill('Step 2 • Silk Shine');
-    await adminPage.getByPlaceholder('Search Luxe Moon product by name or SKU...').fill('Shampoo');
-    await adminPage.getByRole('button', { name: /Shampoo/i }).first().click();
+    const editorDialog = adminPage.getByRole('dialog');
+    await editorDialog.getByPlaceholder('Search Luxe Moon product by name or SKU...').fill('Shampoo');
+    await editorDialog.getByRole('button', { name: /Shampoo/i }).first().click();
 
     await adminPage.getByRole('button', { name: 'Save Draft' }).click();
     await adminPage.locator('tr', { hasText: videoTitle }).first().waitFor({ timeout: 10000 });
@@ -178,14 +179,14 @@ async function run() {
 
     // 2c. Filter tabs + Preview modal + Publish toggle
     console.log('5. Verifying Admin status filter tabs, card preview modal & Publish toggle...');
-    await adminPage.getByRole('button', { name: 'Drafts', exact: true }).click();
+    await adminPage.getByRole('button', { name: 'Drafts', exact: true }).first().click();
     await adminPage.locator('tr', { hasText: videoTitle }).first().waitFor({ timeout: 5000 });
 
-    await adminPage.getByRole('button', { name: 'Published', exact: true }).click();
+    await adminPage.getByRole('button', { name: 'Published', exact: true }).first().click();
     await adminPage.waitForTimeout(400);
     assert.equal(await adminPage.locator('tr', { hasText: videoTitle }).count(), 0);
 
-    await adminPage.getByRole('button', { name: 'All', exact: true }).click();
+    await adminPage.getByRole('button', { name: 'All', exact: true }).first().click();
     await adminPage.locator('tr', { hasText: videoTitle }).first().waitFor({ timeout: 5000 });
 
     // Open Storefront Card Preview Modal
@@ -306,8 +307,13 @@ async function run() {
     await communitySection.scrollIntoViewIfNeeded();
     await rmPage.waitForTimeout(700);
 
+    // Bring the broken-video variant card into active focus & verify Select option modal
+    const variantCard = communitySection.locator('article').filter({ hasText: '@variant.tester' }).first();
+    await variantCard.evaluate((el) => el.click());
+    await rmPage.waitForTimeout(550);
+
     // Verify Select option button (NOT silent add-to-cart) renders on variant product video card
-    const selectOptionBtn = communitySection.getByRole('button', { name: 'Select option' }).first();
+    const selectOptionBtn = variantCard.getByRole('button', { name: 'Select option' });
     await selectOptionBtn.waitFor({ timeout: 8000 });
     await selectOptionBtn.click();
 
@@ -501,7 +507,9 @@ async function run() {
       { name: 'mobile-390', width: 390, height: 844 },
     ]) {
       await adminPage.setViewportSize({ width: vp.width, height: vp.height });
-      await adminPage.goto(`${BASE_URL}/admin/videos`, { waitUntil: 'networkidle' });
+      await adminPage.goto(`${BASE_URL}/admin/videos`, { waitUntil: 'load' });
+      await adminPage.getByRole('heading', { name: 'Video Showcase' }).waitFor({ timeout: 10000 });
+      await adminPage.waitForTimeout(350);
       const admMetrics = await adminPage.evaluate(() => ({
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
         scrollWidth: document.documentElement.scrollWidth,

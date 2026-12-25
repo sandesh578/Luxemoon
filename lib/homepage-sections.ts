@@ -5,6 +5,7 @@ export type HeroMediaType = 'image' | 'video';
 export type HeroMediaPosition = 'left' | 'right';
 export type HeroSlideLayout = 'showcase' | 'banner';
 export type HeroFocalPoint = 'center' | 'top' | 'bottom' | 'left' | 'right';
+export type HeroTextBackdrop = 'none' | 'soft';
 
 export interface HeroSlideConfig {
   image: string;
@@ -22,6 +23,7 @@ export interface HeroSlideConfig {
   theme?: HeroSlideTheme;
   mediaPosition?: HeroMediaPosition;
   focalPoint?: HeroFocalPoint;
+  textBackdrop?: HeroTextBackdrop;
   layout?: HeroSlideLayout;
   isActive?: boolean;
   startsAt?: string | null;
@@ -92,6 +94,7 @@ export function sanitizeHeroSlide(raw: unknown): HeroSlideConfig | null {
     typeof s.focalPoint === 'string' && validFocals.has(s.focalPoint)
       ? (s.focalPoint as HeroFocalPoint)
       : 'center';
+  const textBackdrop: HeroTextBackdrop = s.textBackdrop === 'soft' ? 'soft' : 'none';
 
   const safeImage = sanitizeExternalHref(typeof s.image === 'string' ? s.image : null) || '';
   const safeMobileImage = sanitizeExternalHref(typeof s.mobileImage === 'string' ? s.mobileImage : null) || '';
@@ -119,6 +122,7 @@ export function sanitizeHeroSlide(raw: unknown): HeroSlideConfig | null {
     theme,
     mediaPosition,
     focalPoint,
+    textBackdrop,
     layout,
     isActive: s.isActive !== false,
     startsAt: parseIsoDateOrNull(s.startsAt),

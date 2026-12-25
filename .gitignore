@@ -45,6 +45,9 @@ prisma/migrations/**/migration_lock.toml
 
 .tmp
 
+# Local-only sample demo media (never commit or ship to production)
+public/demo-videos/
+
 # AWS Amplify
 amplify/#current-cloud-backend
 amplify/backend/amplify-meta.json

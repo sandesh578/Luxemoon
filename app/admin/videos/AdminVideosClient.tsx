@@ -614,12 +614,12 @@ export function AdminVideosClient({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-stone-50/90 border-b border-stone-200 text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                  <th className="py-3.5 px-4">Preview &amp; Title</th>
-                  <th className="py-3.5 px-4">Linked Product</th>
-                  <th className="py-3.5 px-4">Visibility</th>
-                  <th className="py-3.5 px-4">Order</th>
-                  <th className="py-3.5 px-4">Created</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-3">Preview &amp; Title</th>
+                  <th className="py-3.5 px-3">Linked Product</th>
+                  <th className="py-3.5 px-3">Visibility</th>
+                  <th className="py-3.5 px-3">Order</th>
+                  <th className="py-3.5 px-3 hidden xl:table-cell">Created</th>
+                  <th className="py-3.5 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100 text-sm">
@@ -637,18 +637,18 @@ export function AdminVideosClient({
 
                   return (
                     <tr key={row.id} className="hover:bg-stone-50/60 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3.5">
-                          <div className="relative w-12 aspect-[9/16] rounded-lg overflow-hidden bg-stone-900 border border-stone-200 shrink-0">
+                      <td className="py-3.5 px-3">
+                        <div className="flex items-center gap-3">
+                          <div className="relative w-11 aspect-[9/16] rounded-lg overflow-hidden bg-stone-900 border border-stone-200 shrink-0">
                             <Image
                               src={optimizeImage(thumbUrl)}
                               alt={row.title}
                               fill
-                              sizes="48px"
+                              sizes="44px"
                               className="object-cover"
                             />
                           </div>
-                          <div className="min-w-0 max-w-[240px]">
+                          <div className="min-w-0 max-w-[180px]">
                             <div className="font-bold text-stone-900 truncate">{row.title}</div>
                             {(row.creatorName || row.caption) && (
                               <div className="text-xs text-stone-500 truncate mt-0.5">
@@ -667,8 +667,8 @@ export function AdminVideosClient({
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2.5 max-w-[240px]">
+                      <td className="py-3.5 px-3">
+                        <div className="flex items-center gap-2.5 max-w-[185px]">
                           <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-stone-200 bg-white shrink-0">
                             <Image
                               src={optimizeImage(row.product.images[0] || '/products/combo.png')}
@@ -697,7 +697,7 @@ export function AdminVideosClient({
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-3">
                         <div className="flex flex-col items-start gap-1.5">
                           <button
                             type="button"
@@ -729,7 +729,7 @@ export function AdminVideosClient({
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-3">
                         <div className="inline-flex items-center gap-1 bg-stone-50 border border-stone-200 rounded-lg px-2 py-1">
                           <span className="text-xs font-bold tabular-nums w-6 text-center">{row.sortOrder}</span>
                           <button
@@ -753,17 +753,17 @@ export function AdminVideosClient({
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 text-xs text-stone-500 whitespace-nowrap">
+                      <td className="py-3.5 px-3 text-xs text-stone-500 whitespace-nowrap hidden xl:table-cell">
                         {formatNepalDateTime(row.createdAt)}
                       </td>
 
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center gap-1.5">
+                      <td className="py-3.5 px-3 text-right">
+                        <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
                             aria-label={`Preview storefront card for ${row.title}`}
                             onClick={() => setPreviewVideo(row)}
-                            className="p-2 rounded-lg border border-stone-200 text-stone-600 hover:text-stone-900 hover:border-stone-400 transition-colors"
+                            className="p-1.5 rounded-lg border border-stone-200 text-stone-600 hover:text-stone-900 hover:border-stone-400 transition-colors"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
@@ -771,7 +771,7 @@ export function AdminVideosClient({
                             type="button"
                             aria-label={`Edit ${row.title}`}
                             onClick={() => openEditModal(row)}
-                            className="p-2 rounded-lg border border-stone-200 text-stone-600 hover:text-amber-700 hover:border-amber-400 transition-colors"
+                            className="p-1.5 rounded-lg border border-stone-200 text-stone-600 hover:text-amber-700 hover:border-amber-400 transition-colors"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
@@ -779,7 +779,7 @@ export function AdminVideosClient({
                             type="button"
                             aria-label={`Delete ${row.title}`}
                             onClick={() => setDeleteTarget(row)}
-                            className="p-2 rounded-lg border border-stone-200 text-stone-500 hover:text-rose-700 hover:border-rose-300 transition-colors"
+                            className="p-1.5 rounded-lg border border-stone-200 text-stone-500 hover:text-rose-700 hover:border-rose-300 transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

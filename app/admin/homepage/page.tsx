@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import NextImage from 'next/image';
 import { Loader2, Plus, X, MoveUp, MoveDown, Save, Megaphone, Monitor, Image as ImageIcon, Video, ArrowRight, Layers, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { getHomepageContent, updateHomepageContent } from '../actions';
@@ -140,6 +141,7 @@ export default function HomepageManager() {
                 theme: 'dark',
                 mediaPosition: 'right',
                 focalPoint: 'center',
+                textBackdrop: 'none',
                 layout: 'banner',
                 isActive: true,
                 startsAt: null,
@@ -285,6 +287,7 @@ export default function HomepageManager() {
                                 theme: 'dark',
                                 mediaPosition: 'right',
                                 focalPoint: 'center',
+                                textBackdrop: 'none',
                                 layout: 'banner',
                                 isActive: true,
                                 title: '',
@@ -416,7 +419,68 @@ export default function HomepageManager() {
                                                 <option value="right">Right Focus</option>
                                             </select>
                                         </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Text Contrast Treatment</label>
+                                            <select
+                                                className="w-full p-2 border rounded-lg text-sm bg-white"
+                                                value={slide.textBackdrop || 'none'}
+                                                onChange={e => updateHero(i, { textBackdrop: e.target.value as 'none' | 'soft' })}
+                                            >
+                                                <option value="none">None — Crisp Full Image</option>
+                                                <option value="soft">Soft Feather Behind Text</option>
+                                            </select>
+                                        </div>
                                     </div>
+                                    {(slide.image || slide.videoUrl) && (
+                                        <div className="rounded-xl overflow-hidden border border-stone-200 bg-[#FAF8F5]">
+                                            <div className="px-3 py-1.5 bg-stone-100/80 border-b border-stone-200 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                                                <span>Live Hero Slide Preview</span>
+                                                <span>{slide.theme === 'light' ? 'Cream Copy' : 'White Copy'} • {slide.textBackdrop === 'soft' ? 'Soft Feather' : 'Full Clarity'}</span>
+                                            </div>
+                                            <div className="relative h-36 sm:h-40 w-full overflow-hidden flex items-center px-5 bg-[#2E1F15]">
+                                                {slide.image ? (
+                                                    <NextImage
+                                                        src={slide.image}
+                                                        alt={slide.title || 'Slide preview'}
+                                                        fill
+                                                        unoptimized
+                                                        className={`object-cover ${
+                                                            slide.focalPoint === 'top' ? 'object-top' :
+                                                            slide.focalPoint === 'bottom' ? 'object-bottom' :
+                                                            slide.focalPoint === 'left' ? 'object-left' :
+                                                            slide.focalPoint === 'right' ? 'object-right' : 'object-center'
+                                                        }`}
+                                                    />
+                                                ) : null}
+                                                {slide.textBackdrop === 'soft' && (
+                                                    <div
+                                                        className={`absolute inset-y-0 w-1/2 pointer-events-none ${
+                                                            slide.mediaPosition === 'left' ? 'right-0' : 'left-0'
+                                                        } ${
+                                                            slide.theme === 'light'
+                                                                ? slide.mediaPosition === 'left'
+                                                                    ? 'bg-gradient-to-l from-[#FBF7F1]/75 to-transparent'
+                                                                    : 'bg-gradient-to-r from-[#FBF7F1]/75 to-transparent'
+                                                                : slide.mediaPosition === 'left'
+                                                                    ? 'bg-gradient-to-l from-[#1C120C]/65 to-transparent'
+                                                                    : 'bg-gradient-to-r from-[#1C120C]/65 to-transparent'
+                                                        }`}
+                                                    />
+                                                )}
+                                                <div className={`relative z-10 max-w-[60%] space-y-1 ${slide.mediaPosition === 'left' ? 'ml-auto text-right' : 'text-left'}`}>
+                                                    <p className={`font-serif text-base font-bold leading-tight truncate ${slide.theme === 'light' ? 'text-[#2E1F15]' : 'text-white'}`}>
+                                                        {slide.title || 'Campaign Heading'}
+                                                    </p>
+                                                    <p className={`text-[11px] line-clamp-1 ${slide.theme === 'light' ? 'text-[#4A3222]' : 'text-stone-100'}`}>
+                                                        {slide.subtitle || 'Campaign subtitle copy'}
+                                                    </p>
+                                                    <span className={`inline-block mt-1 px-3 py-1 rounded-full text-[9px] font-bold uppercase tracking-wider ${slide.theme === 'light' ? 'bg-[#2E1F15] text-white' : 'bg-white text-[#2E1F15]'}`}>
+                                                        {slide.buttonText || 'BUY NOW'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
                                             <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Primary CTA Label</label>

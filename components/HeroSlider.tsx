@@ -213,19 +213,25 @@ export const HeroSlider = ({
                 />
               )}
 
-              {/* Subtle Editorial Scrim Matching Text Contrast Side */}
-              <div
-                aria-hidden="true"
-                className={`absolute inset-0 pointer-events-none ${
-                  slideLight
-                    ? alignRight
-                      ? 'bg-gradient-to-t from-[#FBF7F1]/90 via-[#FBF7F1]/35 to-transparent md:bg-gradient-to-l md:from-[#FBF7F1]/88 md:via-[#FBF7F1]/45 md:to-transparent'
-                      : 'bg-gradient-to-t from-[#FBF7F1]/90 via-[#FBF7F1]/35 to-transparent md:bg-gradient-to-r md:from-[#FBF7F1]/88 md:via-[#FBF7F1]/45 md:to-transparent'
-                    : alignRight
-                      ? 'bg-gradient-to-t from-[#1C120C]/85 via-[#1C120C]/35 to-transparent md:bg-gradient-to-l md:from-[#1C120C]/80 md:via-[#2E1F15]/45 md:to-transparent'
-                      : 'bg-gradient-to-t from-[#1C120C]/85 via-[#1C120C]/35 to-transparent md:bg-gradient-to-r md:from-[#1C120C]/80 md:via-[#2E1F15]/45 md:to-transparent'
-                }`}
-              />
+              {/* Optional Localized Contrast Feather Only When Explicitly Enabled (Never dims/fades clear hero photography by default) */}
+              {slide.textBackdrop === 'soft' && (
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute ${
+                    alignRight
+                      ? 'inset-x-0 bottom-0 h-[44%] md:inset-y-0 md:left-auto md:right-0 md:h-full md:w-[46%]'
+                      : 'inset-x-0 bottom-0 h-[44%] md:inset-y-0 md:left-0 md:h-full md:w-[46%]'
+                  } ${
+                    slideLight
+                      ? alignRight
+                        ? 'bg-gradient-to-t from-[#FBF7F1]/75 via-[#FBF7F1]/25 to-transparent md:bg-gradient-to-l md:from-[#FBF7F1]/72 md:via-[#FBF7F1]/20 md:to-transparent'
+                        : 'bg-gradient-to-t from-[#FBF7F1]/75 via-[#FBF7F1]/25 to-transparent md:bg-gradient-to-r md:from-[#FBF7F1]/72 md:via-[#FBF7F1]/20 md:to-transparent'
+                      : alignRight
+                        ? 'bg-gradient-to-t from-[#1C120C]/70 via-[#1C120C]/25 to-transparent md:bg-gradient-to-l md:from-[#1C120C]/65 md:via-[#1C120C]/20 md:to-transparent'
+                        : 'bg-gradient-to-t from-[#1C120C]/70 via-[#1C120C]/25 to-transparent md:bg-gradient-to-r md:from-[#1C120C]/65 md:via-[#1C120C]/20 md:to-transparent'
+                  }`}
+                />
+              )}
 
               {/* Campaign Copy & Primary BUY NOW CTA Positioned Cleanly With Arrow Clearance */}
               <div className="relative z-10 lm-container px-14 sm:px-16 md:px-20">

@@ -76,22 +76,26 @@ const DEFAULT_HERO_SLIDE: HeroSlideConfig = {
 // even while the rest of the page is still loading.
 const getCachedHeroSlides = unstable_cache(
   async () => {
-    try {
-      const content = await prisma.homepageContent.findUnique({
-        where: { id: 1 },
-        select: { heroSlides: true, heroAutoplayMs: true },
-      });
-      return {
-        slides: filterActiveHeroSlides(content?.heroSlides),
-        autoplayMs: typeof content?.heroAutoplayMs === 'number' ? content.heroAutoplayMs : 6500,
-      };
-    } catch {
-      return { slides: [] as HeroSlideConfig[], autoplayMs: 6500 };
-    }
+    const content = await prisma.homepageContent.findUnique({
+      where: { id: 1 },
+      select: { heroSlides: true, heroAutoplayMs: true },
+    });
+    return {
+      slides: filterActiveHeroSlides(content?.heroSlides),
+      autoplayMs: typeof content?.heroAutoplayMs === 'number' ? content.heroAutoplayMs : 6500,
+    };
   },
   ['home-hero-slides-v2'],
   { tags: ['homepage-content'], revalidate: 300 }
 );
+
+async function getSafeHeroSlides() {
+  try {
+    return await getCachedHeroSlides();
+  } catch {
+    return { slides: [] as HeroSlideConfig[], autoplayMs: 6500 };
+  }
+}
 
 // ─── SLOW PATH: Full homepage data (5 DB queries, product-heavy) ─────────────
 // This runs inside <Suspense> so it never blocks the hero from rendering.
@@ -723,7 +727,7 @@ export default async function Home() {
   // Use DEFAULT_LOCALE for ISR — client-side locale switching still works
   // because Providers.tsx reads the locale cookie on hydration.
   const locale: Locale = DEFAULT_LOCALE;
-  const heroData = await getCachedHeroSlides();
+  const heroData = await getSafeHeroSlides();
   const slides = heroData.slides.length > 0 ? heroData.slides : [DEFAULT_HERO_SLIDE];
 
   return (
@@ -814,12 +818,12 @@ function ProductGrid({
                     />
                   )}
                   {p.originalPrice && p.originalPrice > p.priceInside && (
-                    <span className="absolute top-3 left-3 bg-[#C68A3C] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow z-10">
+                    <span className="absolute top-2.5 left-2.5 bg-[#C68A3C] text-white text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm z-10">
                       {offerLabel}
                     </span>
                   )}
                   {p.isNew && (
-                    <span className="absolute top-3 right-3 bg-[#2E1F15] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow z-10 uppercase tracking-widest">
+                    <span className="absolute top-2.5 right-2.5 bg-[#2E1F15] text-white text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm z-10 uppercase tracking-wider">
                       {newLabel}
                     </span>
                   )}

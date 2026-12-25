@@ -15,6 +15,7 @@
         "test:prod": "node tests/prod-grade-e2e.mjs",
         "test:video": "node tests/shoppable-video-e2e.mjs",
         "seed": "ts-node --compiler-options \"{\\\"module\\\":\\\"CommonJS\\\"}\" prisma/seed.ts",
+        "seed:demo-videos": "ts-node --compiler-options \"{\\\"module\\\":\\\"CommonJS\\\"}\" scripts/seed-local-demo-videos.ts",
         "seed:premium": "ts-node --compiler-options \"{\\\"module\\\":\\\"CommonJS\\\"}\" scripts/seed-premium.ts",
         "db:sync:from-supabase": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/sync-supabase-to-local.ps1",
         "test": "npm run test:unit",
