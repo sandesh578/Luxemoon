@@ -416,7 +416,7 @@ async function HomeContent({ locale }: { locale: Locale }) {
                       className="object-contain p-1"
                       alt="Luxe Moon Brand Heritage"
                       fill
-                      quality={75}
+                      quality={85}
                       sizes="(max-width: 768px) 100vw, 42vw"
                       loading="lazy"
                     />
@@ -503,7 +503,7 @@ async function HomeContent({ locale }: { locale: Locale }) {
                             className="object-contain p-1 group-hover:scale-[1.03] transition-transform duration-500"
                             alt={p.name}
                             fill
-                            quality={75}
+                            quality={85}
                             sizes="(max-width: 640px) 100vw, 33vw"
                             loading="lazy"
                           />
@@ -811,7 +811,7 @@ function ProductGrid({
                       className="object-contain p-1 group-hover:scale-[1.03] transition-transform duration-500"
                       alt={p.name}
                       fill
-                      quality={75}
+                      quality={85}
                       sizes="(max-width: 640px) 68vw, (max-width: 1024px) 50vw, 25vw"
                       priority={i < priorityCount}
                       loading={i < priorityCount ? 'eager' : 'lazy'}

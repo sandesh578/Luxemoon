@@ -170,10 +170,10 @@ export function CommunityShowcaseCard({
   return (
     <article
       onClick={onActivate}
-      className={`group relative flex flex-col w-[244px] sm:w-[272px] lg:w-[292px] rounded-[20px] overflow-hidden select-none cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
+      className={`group relative flex flex-col w-[244px] sm:w-[272px] lg:w-[292px] rounded-[20px] overflow-hidden select-none cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] opacity-100 ${
         isActive
-          ? 'scale-100 opacity-100 z-20 ring-2 ring-[#C68A3C]/70 shadow-[0_20px_48px_-16px_rgba(46,31,21,0.32)] bg-[#F8F1EA]'
-          : 'scale-[0.9] opacity-80 hover:opacity-95 z-10 ring-1 ring-stone-200/80 shadow-sm bg-[#FBF7F1]'
+          ? '-translate-y-1.5 z-20 ring-2 ring-[#C68A3C]/85 shadow-[0_22px_50px_-16px_rgba(46,31,21,0.34)] bg-[#F8F1EA]'
+          : 'translate-y-0.5 z-10 ring-1 ring-stone-200/85 shadow-sm hover:-translate-y-0.5 bg-[#FBF7F1]'
       }`}
     >
       {/* Fixed 9:16 Portrait Media Container — consistent height, zero bottom clipping */}
@@ -185,7 +185,7 @@ export function CommunityShowcaseCard({
           src={isVideo ? fallbackImage : optimizeImage(review.mediaUrl || fallbackImage)}
           alt={review.title || review.caption || review.product?.name || 'Luxe Moon Community'}
           fill
-          quality={75}
+          quality={85}
           sizes="(max-width: 640px) 248px, 292px"
           onError={() => setPosterError(true)}
           className={`object-cover object-center transition-transform duration-500 ${
@@ -273,8 +273,6 @@ export function CommunityShowcaseCard({
             <span className="text-[11px] font-medium">Preview unavailable</span>
           </div>
         )}
-
-        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent z-10 pointer-events-none" />
 
         {badgeText && (
           <div className="absolute bottom-3 left-3 right-3 z-20 pointer-events-none">
@@ -654,7 +652,7 @@ export function CommunitySlider({
           onMouseMove={handleMouseMove}
           onMouseUp={endMouseDrag}
           onMouseLeave={endMouseDrag}
-          className={`flex items-center py-6 sm:py-8 px-[max(24px,calc(50%-122px))] sm:px-[max(40px,calc(50%-136px))] lg:px-[max(48px,calc(50%-146px))] gap-3 sm:gap-5 no-scrollbar w-full overflow-x-auto relative z-10 snap-x snap-mandatory lm-track-mask ${
+          className={`flex items-center py-6 sm:py-8 px-[max(24px,calc(50%-122px))] sm:px-[max(40px,calc(50%-136px))] lg:px-[max(48px,calc(50%-146px))] gap-3 sm:gap-5 no-scrollbar w-full overflow-x-auto relative z-10 snap-x snap-mandatory ${
             isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
           }`}
           style={{ scrollBehavior: prefersReducedMotion ? 'auto' : 'smooth' }}
