@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { setUserSession } from '@/lib/auth';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
+import { assertSameOrigin } from '@/lib/security';
 
 const RegisterSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
@@ -16,12 +17,16 @@ const RegisterSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const ip = getClientIp(request);
     const limit = await checkAndRecordRateLimit({
       scope: 'user_register',
       key: ip,
       limit: 10,
       windowMs: 60 * 60_000,
+      failClosed: true,
     });
     if (!limit.allowed) {
       return NextResponse.json(

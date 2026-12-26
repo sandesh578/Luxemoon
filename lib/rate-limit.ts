@@ -12,6 +12,10 @@ function isPrivateOrLoopbackIp(ip: string): boolean {
   );
 }
 
+function isValidIpLiteral(value: string): boolean {
+  return /^[\da-fA-F:.]{3,45}$/.test(value);
+}
+
 /**
  * Extract the best available client IP address from request headers without trusting
  * client-prependable leftmost X-Forwarded-For values behind CloudFront / ALB.
@@ -19,11 +23,11 @@ function isPrivateOrLoopbackIp(ip: string): boolean {
 export function getClientIp(req: NextRequest | Request): string {
   const cfViewer = req.headers.get('cloudfront-viewer-address')?.trim();
   if (cfViewer) {
-    // CloudFront sends IPv4:port or [IPv6]:port
+    // CloudFront sends IPv4:port or [IPv6]:port and overwrites client-supplied headers at the edge
     const host = cfViewer.startsWith('[')
       ? cfViewer.slice(1, cfViewer.indexOf(']') > 0 ? cfViewer.indexOf(']') : undefined)
       : cfViewer.replace(/:\d+$/, '');
-    if (host) return host.slice(0, 64);
+    if (host && isValidIpLiteral(host)) return host.slice(0, 64);
   }
 
   const forwardedFor = req.headers.get('x-forwarded-for');
@@ -31,7 +35,7 @@ export function getClientIp(req: NextRequest | Request): string {
     const hops = forwardedFor
       .split(',')
       .map((part) => part.trim())
-      .filter(Boolean);
+      .filter((part) => part.length > 0 && isValidIpLiteral(part));
     if (hops.length > 0) {
       // Pick the rightmost non-private hop (appended by edge proxy), falling back to rightmost
       const externalRightmost = [...hops].reverse().find((ip) => !isPrivateOrLoopbackIp(ip));
@@ -39,7 +43,7 @@ export function getClientIp(req: NextRequest | Request): string {
     }
   }
   const realIp = req.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp.slice(0, 64);
+  if (realIp && isValidIpLiteral(realIp)) return realIp.slice(0, 64);
   return 'unknown';
 }
 

@@ -254,8 +254,10 @@ export default function AdminMessagesClient({
                                             </div>
                                         </td>
                                         <td className="p-5 text-right">
-                                            <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <div className="flex items-center justify-end gap-2 md:opacity-0 md:group-hover:opacity-100 opacity-100 transition-opacity">
                                                 <button
+                                                    type="button"
+                                                    aria-label="Delete message"
                                                     onClick={(e) => handleDelete(msg.id, e)}
                                                     className="p-2 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
                                                 >
@@ -291,7 +293,7 @@ export default function AdminMessagesClient({
             {selectedMessage && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setSelectedMessage(null)}>
                     <div className="bg-white rounded-[40px] w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl animate-in zoom-in-95 duration-300" onClick={e => e.stopPropagation()}>
-                        <div className="p-8 border-b border-stone-100 flex items-start justify-between bg-amber-50/50">
+                        <div className="p-6 sm:p-8 border-b border-stone-100 flex flex-wrap items-start justify-between gap-4 bg-amber-50/50">
                             <div>
                                 <h3 className="font-serif text-2xl font-bold text-stone-900 mb-2">{selectedMessage.subject}</h3>
                                 <div className="flex items-center gap-4 text-sm text-stone-600">
@@ -331,7 +333,7 @@ export default function AdminMessagesClient({
                                 </div>
                             </div>
                         </div>
-                        <div className="p-6 border-t border-stone-100 flex justify-end gap-3 bg-stone-50">
+                        <div className="p-5 sm:p-6 border-t border-stone-100 flex flex-wrap justify-end gap-3 bg-stone-50">
                             <button
                                 onClick={() => setSelectedMessage(null)}
                                 className="px-6 py-3 bg-white border border-stone-200 text-stone-600 font-bold rounded-2xl hover:bg-stone-50 transition-colors"

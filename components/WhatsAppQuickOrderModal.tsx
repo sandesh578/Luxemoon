@@ -50,8 +50,8 @@ export function WhatsAppQuickOrderModal({
 
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
-  const [province, setProvince] = useState('Bagmati');
-  const [district, setDistrict] = useState('Kathmandu');
+  const [province, setProvince] = useState(() => (isInsideValley ? 'Bagmati' : 'Gandaki'));
+  const [district, setDistrict] = useState(() => (isInsideValley ? 'Kathmandu' : 'Kaski'));
   const [address, setAddress] = useState('');
   const [landmark, setLandmark] = useState('');
   const [notes, setNotes] = useState('');
@@ -67,7 +67,11 @@ export function WhatsAppQuickOrderModal({
     if (isOpen) {
       setSessionIdempotencyKey(`wa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
       setError('');
+      setProvince(isInsideValley ? 'Bagmati' : 'Gandaki');
+      setDistrict(isInsideValley ? 'Kathmandu' : 'Kaski');
     }
+    // Sync location fields only when the modal opens, letting user district changes drive zone thereafter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   useEffect(() => {
@@ -265,12 +269,26 @@ export function WhatsAppQuickOrderModal({
             <div className="pt-2 border-t border-stone-200 flex justify-between text-xs text-stone-500">
               <span className="flex items-center gap-1">
                 <Truck className="w-3.5 h-3.5 text-amber-600" />
-                {isInsideValley ? 'Inside Valley (1-2 days)' : 'Outside Valley (3-5 days)'}
+                {isInsideValley
+                  ? `Inside Valley (${config.estimatedDeliveryInside || '1-2 days'})`
+                  : `Outside Valley (${config.estimatedDeliveryOutside || '3-5 days'})`}
               </span>
               <span className="font-bold text-stone-700">
                 {deliveryCharge === 0 ? 'FREE' : formatPrice(deliveryCharge)}
               </span>
             </div>
+            {codFee > 0 && (
+              <div className="flex justify-between text-xs text-stone-500">
+                <span>COD Fee</span>
+                <span className="font-bold text-stone-700">{formatPrice(codFee)}</span>
+              </div>
+            )}
+            {extraTax > 0 && (
+              <div className="flex justify-between text-xs text-stone-500">
+                <span>Tax / VAT ({taxRate}%)</span>
+                <span className="font-bold text-stone-700">{formatPrice(extraTax)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm font-bold text-stone-900">
               <span>{isNe ? 'कुल जम्मा (COD)' : 'Total Payable (COD)'}</span>
               <span className="text-amber-700">{formatPrice(total)}</span>

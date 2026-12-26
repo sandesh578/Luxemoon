@@ -33,14 +33,14 @@ const OrderSchema = z.object({
     .trim()
     .min(1, 'Please enter your full name so we know who to deliver to.')
     .max(100),
-  phone: z.string().trim().min(7, 'Please enter a valid Nepal mobile number (e.g. 98XXXXXXXX).'),
+  phone: z.string().trim().min(7, 'Please enter a valid Nepal mobile number (e.g. 98XXXXXXXX).').max(24),
   province: z.string().trim().optional().default('N/A'),
   district: z.string().trim().optional().default('N/A'),
   address: z.string().trim().min(1, 'Kindly provide your delivery address.').max(500),
   landmark: z.string().trim().max(200).optional(),
   notes: z.string().trim().max(500).optional(),
   website: z.string().max(100).optional(),
-  email: z.string().email().max(200).optional().or(z.literal('')),
+  email: z.string().trim().email().max(200).optional().or(z.literal('')),
   isInsideValley: z.boolean(),
   orderSource: z.enum(['WEB', 'WHATSAPP']).optional().default('WEB'),
   paymentMethod: z.enum(['COD', 'QR_FONEPAY', 'QR_ESEWA', 'BANK_TRANSFER']).optional().default('COD'),
@@ -62,7 +62,8 @@ const OrderSchema = z.object({
         variantLabel: z.string().trim().max(80).optional().nullable(),
       })
     )
-    .min(1),
+    .min(1)
+    .max(50),
 });
 
 class OrderBusinessError extends Error {
@@ -278,7 +279,9 @@ export async function POST(req: Request) {
       if (existingOrder) {
         const ownsReplay =
           (userSession && existingOrder.userId === userSession.userId) ||
-          existingOrder.phone === normalizedPhone;
+          (!existingOrder.userId &&
+            existingOrder.phone === normalizedPhone &&
+            (!existingOrder.ipAddress || existingOrder.ipAddress === ip));
         if (!ownsReplay) {
           return NextResponse.json(
             { error: 'Duplicate idempotency key for a different order.' },
@@ -378,7 +381,9 @@ export async function POST(req: Request) {
         let resolvedVariantLabel = item.variantLabel;
 
         if (Array.isArray(product.variants)) {
-          const variants = product.variants as unknown as VariantOption[];
+          const variants = (product.variants as unknown as VariantOption[]).filter(
+            (v) => v && typeof v.name === 'string' && v.name.trim().length > 0
+          );
           if (variants.length > 0) {
             const matchedVariant = item.variantLabel
               ? variants.find((v) => v?.name === item.variantLabel)
@@ -426,7 +431,113 @@ export async function POST(req: Request) {
         });
       }
 
-      // Coupon processing with category + product scoping and atomic usage increment
+      // Global Lock Order Step 1: Acquire Product row locks deterministically FIRST (prevents deadlocks with cancel/admin updates)
+      const bundleDeductions = new Map<string, number>();
+      for (const item of consolidatedItems) {
+        const product = productMap.get(item.productId);
+        if (!product?.isBundle || product.bundleItemIds.length === 0) continue;
+        for (const bundleItemId of product.bundleItemIds) {
+          bundleDeductions.set(
+            bundleItemId,
+            (bundleDeductions.get(bundleItemId) || 0) + item.quantity
+          );
+        }
+      }
+
+      const variantQtyByProduct = new Map<string, Map<string, number>>();
+      for (const orderItem of orderItemsData) {
+        if (!orderItem.variantLabel) continue;
+        let vMap = variantQtyByProduct.get(orderItem.productId);
+        if (!vMap) {
+          vMap = new Map<string, number>();
+          variantQtyByProduct.set(orderItem.productId, vMap);
+        }
+        vMap.set(orderItem.variantLabel, (vMap.get(orderItem.variantLabel) || 0) + orderItem.quantity);
+      }
+
+      const allStockIds = Array.from(
+        new Set([...sortedProductIds, ...Array.from(bundleDeductions.keys())])
+      ).sort();
+
+      const lockedProducts = new Map<
+        string,
+        {
+          stock: number;
+          variants: Prisma.JsonValue | null;
+          nextVariants: Prisma.InputJsonValue | undefined;
+          mainQty: number;
+          bundleQty: number;
+          totalQty: number;
+        }
+      >();
+
+      for (const stockProductId of allStockIds) {
+        const mainQty = productQtyTotals.get(stockProductId) || 0;
+        const bundleQty = bundleDeductions.get(stockProductId) || 0;
+        const totalQty = mainQty + bundleQty;
+        if (totalQty <= 0) continue;
+
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            name: string;
+            stock: number;
+            isActive: boolean;
+            isArchived: boolean;
+            isDraft: boolean;
+            isDeleted: boolean;
+            variants: Prisma.JsonValue | null;
+          }>
+        >`
+          SELECT "id", "name", "stock", "isActive", "isArchived", "isDraft", "isDeleted", "variants"
+          FROM "Product"
+          WHERE "id" = ${stockProductId}
+          FOR UPDATE
+        `;
+
+        const locked = lockedRows[0];
+        if (
+          !locked ||
+          locked.isArchived ||
+          locked.isDeleted ||
+          !locked.isActive ||
+          locked.isDraft ||
+          locked.stock < totalQty
+        ) {
+          if (mainQty > 0) {
+            throw new OrderBusinessError(`Insufficient stock for: ${locked?.name ?? stockProductId}`);
+          }
+          throw new OrderBusinessError('Insufficient stock for bundled item');
+        }
+
+        let nextVariants: Prisma.InputJsonValue | undefined;
+        const vDemands = variantQtyByProduct.get(stockProductId);
+        if (vDemands && Array.isArray(locked.variants)) {
+          const updatedVariants = (locked.variants as unknown as VariantOption[]).map((v) => {
+            if (!v || typeof v !== 'object') return v;
+            const need = vDemands.get(v.name) || 0;
+            if (need > 0 && typeof v.stock === 'number') {
+              if (v.stock < need) {
+                throw new OrderBusinessError(`Insufficient stock for ${locked.name} (${v.name}).`);
+              }
+              return { ...v, stock: v.stock - need };
+            }
+            return v;
+          });
+          nextVariants = updatedVariants as unknown as Prisma.InputJsonValue;
+        }
+
+        lockedProducts.set(stockProductId, {
+          stock: locked.stock,
+          variants: locked.variants,
+          nextVariants,
+          mainQty,
+          bundleQty,
+          totalQty,
+        });
+      }
+
+      // Global Lock Order Step 2: Coupon processing & advisory lock + atomic usage increment
       let appliedCouponId: string | null = null;
       let appliedCouponCode: string | null = null;
       let couponDiscountAmount = 0;
@@ -485,7 +596,7 @@ export async function POST(req: Request) {
         }
         couponDiscountAmount = Math.min(eligibleSubtotal, couponDiscountAmount);
 
-        if (coupon.perUserLimit !== null && coupon.perUserLimit > 0) {
+        if (coupon.perUserLimit !== null && coupon.perUserLimit >= 0) {
           const couponLockKeys = [
             `coupon_phone:${coupon.id}:${normalizedPhone}`,
             ...(userSession?.userId ? [`coupon_user:${coupon.id}:${userSession.userId}`] : []),
@@ -560,7 +671,7 @@ export async function POST(req: Request) {
         Math.round((discountedSubtotal + totalDeliveryFee + extraTaxToAdd) * 100) / 100
       );
 
-      // Atomic stock decrement + ledger capture (sorted productIds avoids deadlocks)
+      // Apply locked stock decrements + ledger capture
       const inventoryMovements: Array<{
         productId: string;
         delta: number;
@@ -569,105 +680,25 @@ export async function POST(req: Request) {
         note: string;
       }> = [];
 
-      // Single deterministically sorted lock + decrement pass across main & bundle items (prevents deadlocks + updates variant stock)
-      const bundleDeductions = new Map<string, number>();
-      for (const item of consolidatedItems) {
-        const product = productMap.get(item.productId);
-        if (!product?.isBundle || product.bundleItemIds.length === 0) continue;
-        for (const bundleItemId of product.bundleItemIds) {
-          bundleDeductions.set(
-            bundleItemId,
-            (bundleDeductions.get(bundleItemId) || 0) + item.quantity
-          );
-        }
-      }
-
-      const variantQtyByProduct = new Map<string, Map<string, number>>();
-      for (const orderItem of orderItemsData) {
-        if (!orderItem.variantLabel) continue;
-        let vMap = variantQtyByProduct.get(orderItem.productId);
-        if (!vMap) {
-          vMap = new Map<string, number>();
-          variantQtyByProduct.set(orderItem.productId, vMap);
-        }
-        vMap.set(orderItem.variantLabel, (vMap.get(orderItem.variantLabel) || 0) + orderItem.quantity);
-      }
-
-      const allStockIds = Array.from(
-        new Set([...sortedProductIds, ...Array.from(bundleDeductions.keys())])
-      ).sort();
-
-      for (const stockProductId of allStockIds) {
-        const mainQty = productQtyTotals.get(stockProductId) || 0;
-        const bundleQty = bundleDeductions.get(stockProductId) || 0;
-        const totalQty = mainQty + bundleQty;
-        if (totalQty <= 0) continue;
-
-        const lockedRows = await tx.$queryRaw<
-          Array<{
-            id: string;
-            name: string;
-            stock: number;
-            isActive: boolean;
-            isArchived: boolean;
-            isDraft: boolean;
-            isDeleted: boolean;
-            variants: Prisma.JsonValue | null;
-          }>
-        >`
-          SELECT "id", "name", "stock", "isActive", "isArchived", "isDraft", "isDeleted", "variants"
-          FROM "Product"
-          WHERE "id" = ${stockProductId}
-          FOR UPDATE
-        `;
-
-        const locked = lockedRows[0];
-        if (
-          !locked ||
-          locked.isArchived ||
-          locked.isDeleted ||
-          (mainQty > 0 && (!locked.isActive || locked.isDraft)) ||
-          locked.stock < totalQty
-        ) {
-          if (mainQty > 0) {
-            throw new OrderBusinessError(`Insufficient stock for: ${locked?.name ?? stockProductId}`);
-          }
-          throw new OrderBusinessError('Insufficient stock for bundled item');
-        }
-
-        let nextVariants: Prisma.InputJsonValue | undefined;
-        const vDemands = variantQtyByProduct.get(stockProductId);
-        if (vDemands && Array.isArray(locked.variants)) {
-          const updatedVariants = (locked.variants as unknown as VariantOption[]).map((v) => {
-            if (!v || typeof v !== 'object') return v;
-            const need = vDemands.get(v.name) || 0;
-            if (need > 0 && typeof v.stock === 'number') {
-              if (v.stock < need) {
-                throw new OrderBusinessError(`Insufficient stock for ${locked.name} (${v.name}).`);
-              }
-              return { ...v, stock: v.stock - need };
-            }
-            return v;
-          });
-          nextVariants = updatedVariants as unknown as Prisma.InputJsonValue;
-        }
+      for (const [stockProductId, lockState] of Array.from(lockedProducts.entries())) {
+        const { stock, nextVariants, mainQty, bundleQty, totalQty } = lockState;
 
         await tx.product.update({
           where: { id: stockProductId },
           data: {
-            stock: locked.stock - totalQty,
+            stock: stock - totalQty,
             ...(mainQty > 0 ? { totalOrdersCount: { increment: mainQty } } : {}),
             ...(nextVariants !== undefined ? { variants: nextVariants } : {}),
           },
         });
 
-        const newStock = locked.stock - totalQty;
+        const newStock = stock - totalQty;
         if (mainQty > 0) {
           inventoryMovements.push({
             productId: stockProductId,
             delta: -mainQty,
-            previousStock: locked.stock,
-            newStock: locked.stock - mainQty,
+            previousStock: stock,
+            newStock: stock - mainQty,
             note: `Order checkout (${data.orderSource})`,
           });
         }
@@ -675,7 +706,7 @@ export async function POST(req: Request) {
           inventoryMovements.push({
             productId: stockProductId,
             delta: -bundleQty,
-            previousStock: locked.stock - mainQty,
+            previousStock: stock - mainQty,
             newStock,
             note: 'Bundle component deduction from checkout',
           });
@@ -734,7 +765,7 @@ export async function POST(req: Request) {
             newStock: m.newStock,
             reason: 'ORDER_PLACED',
             note: m.note,
-            actorEmail: data.email || userSession?.email || normalizedPhone,
+            actorEmail: userSession?.email || `customer:${normalizedPhone}`,
           })),
         });
       }
@@ -753,6 +784,7 @@ export async function POST(req: Request) {
       revalidateTag('admin-dashboard');
       revalidatePath('/');
       revalidatePath('/shop');
+      revalidatePath('/category/[slug]', 'page');
       revalidatePath('/products/[slug]', 'page');
     } catch {
       // Ignore outside request store context

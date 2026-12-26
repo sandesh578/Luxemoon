@@ -61,14 +61,14 @@ export function MobileMenuDrawer({
             type="button"
             aria-label="Close mobile sidebar"
             onClick={onClose}
-            className="md:hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px]"
+            className="lg:hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px]"
           />
 
           <aside
             role="dialog"
             aria-modal="true"
             aria-label="Navigation menu"
-            className="md:hidden fixed top-0 left-0 h-full w-[85%] max-w-sm bg-gradient-to-b from-[#f8f3ef] to-[#efe7df] z-[120] flex flex-col shadow-xl overflow-x-hidden overflow-y-auto"
+            className="lg:hidden fixed top-0 left-0 h-full w-[85%] max-w-sm bg-gradient-to-b from-[#f8f3ef] to-[#efe7df] z-[120] flex flex-col shadow-xl overflow-x-hidden overflow-y-auto"
           >
             <div className="px-4 py-5 border-b border-stone-200/70">
               <div className="flex items-center justify-between">

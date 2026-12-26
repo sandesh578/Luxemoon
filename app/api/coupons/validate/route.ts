@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 const ValidateCouponSchema = z.object({
   code: z.string().trim().min(1).max(50),
   subtotal: z.number().nonnegative(),
-  itemIds: z.array(z.string()),
+  itemIds: z.array(z.string().trim().min(1)).max(50),
 });
 
 export async function POST(req: Request) {
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (coupon.perUserLimit !== null && coupon.perUserLimit > 0) {
+    if (coupon.perUserLimit !== null && coupon.perUserLimit >= 0) {
       const userSession = await getUserSession().catch(() => null);
       if (userSession?.userId) {
         const priorUses = await prisma.order.count({

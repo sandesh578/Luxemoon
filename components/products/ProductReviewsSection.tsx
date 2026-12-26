@@ -162,6 +162,24 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
     try {
       for (let index = 0; index < files.length; index++) {
         const rawFile = files[index];
+        const { inspectImageMagicBytes, inspectVideoMagicBytes } = await import('@/lib/video-file-validation');
+        if (type === 'image') {
+          const check = await inspectImageMagicBytes(rawFile, false);
+          if (!check.valid) {
+            const msg = check.reason || 'Unsupported image format.';
+            setReviewError(msg);
+            toast.error(msg);
+            continue;
+          }
+        } else {
+          const check = await inspectVideoMagicBytes(rawFile);
+          if (!check.valid) {
+            const msg = check.reason || 'Unsupported video format.';
+            setReviewError(msg);
+            toast.error(msg);
+            continue;
+          }
+        }
         const file = type === 'image' ? await compressImageFile(rawFile) : rawFile;
         const maxSize = type === 'video' ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
 
@@ -367,12 +385,12 @@ export default function ProductReviewsSection({ productId, reviews = [] }: Props
 
       {standardReviews.length > 0 && (
         <div className="mb-6 flex flex-wrap items-center gap-3">
-          <select value={reviewSort} onChange={(event) => { setReviewSort(event.target.value as 'recent' | 'highest' | 'lowest'); setReviewPage(1); }} className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
+          <select aria-label="Sort reviews" value={reviewSort} onChange={(event) => { setReviewSort(event.target.value as 'recent' | 'highest' | 'lowest'); setReviewPage(1); }} className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
             <option value="recent">Most Recent</option>
             <option value="highest">Highest Rated</option>
             <option value="lowest">Lowest Rated</option>
           </select>
-          <select value={reviewRatingFilter} onChange={(event) => { setReviewRatingFilter(event.target.value === 'all' ? 'all' : Number(event.target.value)); setReviewPage(1); }} className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
+          <select aria-label="Filter reviews by rating" value={reviewRatingFilter} onChange={(event) => { setReviewRatingFilter(event.target.value === 'all' ? 'all' : Number(event.target.value)); setReviewPage(1); }} className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
             <option value="all">All Ratings</option>
             <option value="5">5 Stars</option>
             <option value="4">4 Stars</option>

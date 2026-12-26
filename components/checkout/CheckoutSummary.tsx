@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Clock, CreditCard, Loader2, Truck } from 'lucide-react';
 import { OptimizedImage } from '@/components/OptimizedImage';
 import { useConfig } from '@/components/Providers';
@@ -167,9 +167,15 @@ export default function CheckoutSummary({
     onCouponCodeChange(appliedCoupon?.code);
   }, [appliedCoupon, onCouponCodeChange]);
 
+  const skipNextRevalidateRef = useRef(false);
+
   // Re-validate active coupon whenever delivery zone / items / subtotal change
   useEffect(() => {
     if (!appliedCoupon) return;
+    if (skipNextRevalidateRef.current) {
+      skipNextRevalidateRef.current = false;
+      return;
+    }
     let cancelled = false;
     fetch('/api/coupons/validate', {
       method: 'POST',
@@ -219,6 +225,7 @@ export default function CheckoutSummary({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Invalid coupon');
 
+      skipNextRevalidateRef.current = true;
       setAppliedCoupon(data);
       setCouponSuccess('Coupon applied successfully!');
     } catch (requestError) {

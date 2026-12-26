@@ -115,7 +115,7 @@ export const Navbar = () => {
   }, []);
 
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 767px)');
+    const media = window.matchMedia('(max-width: 1023px)');
     const applyMatch = () => {
       setIsMobileViewport(media.matches);
       if (!media.matches) setMobileOpen(false);
@@ -190,8 +190,11 @@ export const Navbar = () => {
     router.push(q ? `/shop?q=${encodeURIComponent(q)}` : '/shop');
   };
 
-  // On /products/[slug], mobile has a bottom sticky Buy bar, so avoid colliding with Navbar's mobile cart bar
-  const hideFloatingMobileCartBar = pathname.startsWith('/products/');
+  // Hide navbar floating cart bar on pages that already have sticky bottom CTAs or checkout controls
+  const hideFloatingMobileCartBar =
+    pathname.startsWith('/products/') ||
+    pathname === '/checkout' ||
+    pathname.startsWith('/order-confirmation/');
 
   return (
     <>
@@ -319,6 +322,8 @@ export const Navbar = () => {
                       onClick={() => setProfileOpen((prev) => !prev)}
                       onMouseEnter={() => !isMobileViewport && setProfileOpen(true)}
                       aria-label="Open profile menu"
+                      aria-expanded={profileOpen}
+                      aria-haspopup="menu"
                       className="hover:scale-105 transition"
                     >
                       <div className="w-9 h-9 rounded-full bg-stone-800 text-white flex items-center justify-center font-medium text-sm">
@@ -362,6 +367,7 @@ export const Navbar = () => {
                     <input
                       autoFocus
                       type="text"
+                      aria-label="Search products"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       placeholder="Search Nano Botox shampoo, hair mask, serum..."

@@ -4,6 +4,7 @@ import { Resend } from 'resend';
 import { encryptWithExpiration } from '@/lib/auth-edge';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
+import { assertSameOrigin } from '@/lib/security';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -18,12 +19,16 @@ function escapeHtml(value: string): string {
 
 export async function POST(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const ip = getClientIp(request);
     const limit = await checkAndRecordRateLimit({
       scope: 'forgot_password',
       key: ip,
       limit: 5,
       windowMs: 15 * 60_000,
+      failClosed: true,
     });
     if (!limit.allowed) {
       return NextResponse.json(
@@ -37,6 +42,20 @@ export async function POST(request: Request) {
 
     if (!email || !EMAIL_REGEX.test(email)) {
       return NextResponse.json({ error: 'Please provide a valid email address' }, { status: 400 });
+    }
+
+    const emailLimit = await checkAndRecordRateLimit({
+      scope: 'forgot_password_email',
+      key: email,
+      limit: 3,
+      windowMs: 15 * 60_000,
+      failClosed: true,
+    });
+    if (!emailLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many reset requests for this email. Please wait 15 minutes.' },
+        { status: 429, headers: { 'Retry-After': String(emailLimit.retryAfterSeconds) } }
+      );
     }
 
     const user = await prisma.user.findUnique({

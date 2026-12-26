@@ -282,15 +282,20 @@ export const Providers = ({
         const guestOnly = wishlistIdsRef.current.filter((id) => !serverIds.includes(id));
 
         if (guestOnly.length > 0) {
-          await fetch('/api/user/wishlist', {
+          const postRes = await fetch('/api/user/wishlist', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ productIds: guestOnly }),
           }).catch(() => null);
+          const postedOk = Boolean(postRes?.ok);
+          if (!cancelled) {
+            setWishlistIds(postedOk ? Array.from(new Set([...serverIds, ...guestOnly])) : serverIds);
+          }
+          return;
         }
 
         if (!cancelled) {
-          setWishlistIds(Array.from(new Set([...serverIds, ...guestOnly])));
+          setWishlistIds(serverIds);
         }
       } catch {
         // Ignore transient sync failures
@@ -384,11 +389,12 @@ export const Providers = ({
   const updateQuantity = useCallback((productIdOrKey: string, qty: number) => {
     if (qty < 1) return;
     setItems((prev) =>
-      prev.map((item) => {
+      prev.flatMap((item) => {
         const matches = item.lineKey ? item.lineKey === productIdOrKey : item.id === productIdOrKey;
-        if (!matches) return item;
-        const maxStock = Math.max(1, Number(item.stock) || 1);
-        return { ...item, quantity: Math.min(maxStock, qty) };
+        if (!matches) return [item];
+        const maxStock = Math.max(0, Number(item.stock) || 0);
+        if (maxStock <= 0) return [];
+        return [{ ...item, quantity: Math.min(maxStock, qty) }];
       })
     );
   }, []);

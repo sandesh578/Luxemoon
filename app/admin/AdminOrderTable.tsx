@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { sanitizeExternalHref } from '@/lib/security';
 import { toast } from 'sonner';
 import { STATUS_COLORS, STATUS_LABELS, ORDER_STATUSES } from '@/lib/constants';
 import { useConfig } from '@/components/Providers';
@@ -262,7 +263,7 @@ export const AdminOrderTable = ({
     updatedAt: Date,
     reason?: string,
     refundAmount?: number
-  ) => {
+  ): Promise<boolean> => {
     setLoadingId(orderId);
     const tracking = trackingInput[orderId];
     const result = await updateOrderStatus(
@@ -286,8 +287,10 @@ export const AdminOrderTable = ({
         )
       );
       router.refresh();
+      return true;
     } else {
       toast.error(result.error || 'Failed to update');
+      return false;
     }
   };
 
@@ -1090,16 +1093,20 @@ export const AdminOrderTable = ({
                                         </span>
                                       )}
                                     </div>
-                                    {detail.paymentProofUrl && (
-                                      <a
-                                        href={detail.paymentProofUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-block text-[11px] font-bold text-amber-800 underline"
-                                      >
-                                        View Payment Proof Screenshot
-                                      </a>
-                                    )}
+                                    {(() => {
+                                      const safeProofUrl = sanitizeExternalHref(detail.paymentProofUrl);
+                                      if (!safeProofUrl) return null;
+                                      return (
+                                        <a
+                                          href={safeProofUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-block text-[11px] font-bold text-amber-800 underline"
+                                        >
+                                          View Payment Proof Screenshot
+                                        </a>
+                                      );
+                                    })()}
                                   </div>
 
                                   <div className="space-y-2">
@@ -1344,20 +1351,23 @@ export const AdminOrderTable = ({
           setCancelReason('');
           setRefundAmountInput('');
         }}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (confirmAction) {
             const parsedRefund =
               confirmAction.status === 'REFUNDED' && refundAmountInput.trim()
                 ? Number(refundAmountInput)
                 : undefined;
-            void executeStatusChange(
+            const ok = await executeStatusChange(
               confirmAction.orderId,
               confirmAction.status,
               confirmAction.phone,
               confirmAction.updatedAt,
               cancelReason || 'No reason provided',
-              Number.isFinite(parsedRefund) && (parsedRefund as number) > 0 ? parsedRefund : undefined
+              parsedRefund !== undefined && Number.isFinite(parsedRefund) && parsedRefund >= 0
+                ? parsedRefund
+                : undefined
             );
+            if (!ok) return;
           }
           setConfirmAction(null);
           setCancelReason('');

@@ -65,6 +65,12 @@ export default function AdminTransformationsClient({
 
     setUploading(true);
     try {
+      const { inspectImageMagicBytes } = await import('@/lib/video-file-validation');
+      const check = await inspectImageMagicBytes(file, false);
+      if (!check.valid) {
+        toast.error(check.reason || 'Unsupported image format.');
+        return;
+      }
       const sigRes = await fetch('/api/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -83,7 +89,6 @@ export default function AdminTransformationsClient({
         'allowed_formats',
         Array.isArray(sigData.allowedFormats) ? sigData.allowedFormats.join(',') : ''
       );
-      uploadData.append('max_file_size', String(sigData.maxFileSize));
 
       const res = await fetch(
         `https://api.cloudinary.com/v1_1/${sigData.cloudName}/${sigData.resourceType}/upload`,
@@ -152,15 +157,20 @@ export default function AdminTransformationsClient({
   const handleDelete = async () => {
     if (!deleteId) return;
     setLoading(true);
-    const result = await deleteTransformation(deleteId);
-    if (result.success) {
-      toast.success('Deleted successfully');
-      setDeleteId(null);
-      router.refresh();
-    } else {
+    try {
+      const result = await deleteTransformation(deleteId);
+      if (result.success) {
+        toast.success('Deleted successfully');
+        router.refresh();
+      } else {
+        toast.error('Delete failed');
+      }
+    } catch {
       toast.error('Delete failed');
+    } finally {
+      setDeleteId(null);
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (

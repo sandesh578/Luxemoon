@@ -122,14 +122,10 @@ async function getOrCreateSiteConfig() {
 }
 
 async function _getSiteConfigReadOnly() {
-  try {
-    const config = await prisma.siteConfig.findUnique({
-      where: { id: DEFAULT_SITE_CONFIG.id },
-    });
-    return config ?? DEFAULT_SITE_CONFIG;
-  } catch {
-    return DEFAULT_SITE_CONFIG;
-  }
+  const config = await prisma.siteConfig.findUnique({
+    where: { id: DEFAULT_SITE_CONFIG.id },
+  });
+  return config ?? DEFAULT_SITE_CONFIG;
 }
 
 function toDateOrNull(value: Date | string | null | undefined): Date | null {
@@ -146,63 +142,82 @@ const _getCachedSiteConfig = unstable_cache(
 );
 
 export const getSiteConfig = cache(async (): Promise<SiteConfig> => {
-  const config = await _getCachedSiteConfig();
-  return {
-    ...config,
-    globalDiscountStart: toDateOrNull(config.globalDiscountStart),
-    globalDiscountEnd: toDateOrNull(config.globalDiscountEnd),
-  };
+  try {
+    const config = await _getCachedSiteConfig();
+    return {
+      ...config,
+      globalDiscountStart: toDateOrNull(config.globalDiscountStart),
+      globalDiscountEnd: toDateOrNull(config.globalDiscountEnd),
+    };
+  } catch {
+    return DEFAULT_SITE_CONFIG;
+  }
 });
 
 async function _getPublicLayoutConfigReadOnly() {
+  const config = await prisma.siteConfig.findUnique({
+    where: { id: DEFAULT_SITE_CONFIG.id },
+    select: {
+      id: true,
+      storeName: true,
+      bannerText: true,
+      logoUrl: true,
+      faviconUrl: true,
+      languageToggleEnabled: true,
+      showStockOnProduct: true,
+      currencyCode: true,
+      nprConversionRate: true,
+      deliveryChargeInside: true,
+      deliveryChargeOutside: true,
+      freeDeliveryThreshold: true,
+      codFee: true,
+      expressDeliveryEnabled: true,
+      estimatedDeliveryInside: true,
+      estimatedDeliveryOutside: true,
+      globalDiscountPercent: true,
+      globalDiscountStart: true,
+      globalDiscountEnd: true,
+      allowStacking: true,
+      festiveSaleEnabled: true,
+      contactPhone: true,
+      contactEmail: true,
+      contactAddress: true,
+      whatsappNumber: true,
+      whatsappOrderEnabled: true,
+      whatsappTemplates: true,
+      facebookUrl: true,
+      instagramUrl: true,
+      tiktokUrl: true,
+      qrPaymentEnabled: true,
+      qrPaymentImageUrl: true,
+      qrPaymentInstructions: true,
+      metaTitle: true,
+      metaDescription: true,
+      footerContent: true,
+      taxRatePercent: true,
+      taxIncludedInPrice: true,
+    },
+  });
+  const source = config ?? DEFAULT_SITE_CONFIG;
+  return {
+    ...source,
+    footerContent: source.footerContent ? sanitizeAdminHtml(source.footerContent) : null,
+  };
+}
+
+const _getCachedPublicLayoutConfig = unstable_cache(
+  async () => _getPublicLayoutConfigReadOnly(),
+  ["public-layout-config-v1"],
+  { revalidate: 300, tags: ["config"] }
+);
+
+export const getPublicLayoutConfig = cache(async () => {
   try {
-    const config = await prisma.siteConfig.findUnique({
-      where: { id: DEFAULT_SITE_CONFIG.id },
-      select: {
-        id: true,
-        storeName: true,
-        bannerText: true,
-        logoUrl: true,
-        faviconUrl: true,
-        languageToggleEnabled: true,
-        showStockOnProduct: true,
-        currencyCode: true,
-        nprConversionRate: true,
-        deliveryChargeInside: true,
-        deliveryChargeOutside: true,
-        freeDeliveryThreshold: true,
-        codFee: true,
-        expressDeliveryEnabled: true,
-        estimatedDeliveryInside: true,
-        estimatedDeliveryOutside: true,
-        globalDiscountPercent: true,
-        globalDiscountStart: true,
-        globalDiscountEnd: true,
-        allowStacking: true,
-        festiveSaleEnabled: true,
-        contactPhone: true,
-        contactEmail: true,
-        contactAddress: true,
-        whatsappNumber: true,
-        whatsappOrderEnabled: true,
-        whatsappTemplates: true,
-        facebookUrl: true,
-        instagramUrl: true,
-        tiktokUrl: true,
-        qrPaymentEnabled: true,
-        qrPaymentImageUrl: true,
-        qrPaymentInstructions: true,
-        metaTitle: true,
-        metaDescription: true,
-        footerContent: true,
-        taxRatePercent: true,
-        taxIncludedInPrice: true,
-      },
-    });
-    const source = config ?? DEFAULT_SITE_CONFIG;
+    const config = await _getCachedPublicLayoutConfig();
     return {
-      ...source,
-      footerContent: source.footerContent ? sanitizeAdminHtml(source.footerContent) : null,
+      ...config,
+      globalDiscountStart: toDateOrNull(config.globalDiscountStart),
+      globalDiscountEnd: toDateOrNull(config.globalDiscountEnd),
     };
   } catch {
     return {
@@ -248,21 +263,6 @@ async function _getPublicLayoutConfigReadOnly() {
       taxIncludedInPrice: DEFAULT_SITE_CONFIG.taxIncludedInPrice,
     };
   }
-}
-
-const _getCachedPublicLayoutConfig = unstable_cache(
-  async () => _getPublicLayoutConfigReadOnly(),
-  ["public-layout-config-v1"],
-  { revalidate: 300, tags: ["config"] }
-);
-
-export const getPublicLayoutConfig = cache(async () => {
-  const config = await _getCachedPublicLayoutConfig();
-  return {
-    ...config,
-    globalDiscountStart: toDateOrNull(config.globalDiscountStart),
-    globalDiscountEnd: toDateOrNull(config.globalDiscountEnd),
-  };
 });
 
 export async function getSiteConfigForAdmin() {

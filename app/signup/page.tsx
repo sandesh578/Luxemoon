@@ -33,6 +33,7 @@ export default function SignupPage() {
     }
 
     setLoading(true);
+    let redirecting = false;
 
     try {
       const response = await fetch('/api/auth/register', {
@@ -57,15 +58,16 @@ export default function SignupPage() {
       };
       writeCachedSession(nextSession);
       emitSessionChanged(nextSession);
+      redirecting = true;
       setSuccess('Account created. Redirecting...');
       setTimeout(() => {
         window.location.href = '/account';
       }, 700);
-      return;
     } catch {
       setError('Network error. Please try again.');
+    } finally {
+      if (!redirecting) setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -119,7 +121,7 @@ export default function SignupPage() {
                   </Field>
 
                   <Field icon={<LockKeyhole className="h-4 w-4 text-stone-400" />} label="Password" right={
-                    <button type="button" onClick={() => setShowPassword((v) => !v)} className="text-stone-400 hover:text-stone-700">
+                    <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="text-stone-400 hover:text-stone-700">
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   }>
@@ -127,7 +129,7 @@ export default function SignupPage() {
                   </Field>
 
                   <Field icon={<LockKeyhole className="h-4 w-4 text-stone-400" />} label="Confirm Password" right={
-                    <button type="button" onClick={() => setShowConfirmPassword((v) => !v)} className="text-stone-400 hover:text-stone-700">
+                    <button type="button" onClick={() => setShowConfirmPassword((v) => !v)} aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'} className="text-stone-400 hover:text-stone-700">
                       {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   }>

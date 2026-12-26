@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AuthBrandPanel } from '@/components/AuthBrandPanel';
 import { emitSessionChanged, writeCachedSession } from '@/lib/session-client';
 
-export default function LoginPage() {
+function LoginPageContent() {
   const searchParams = useSearchParams();
   const resetToken = useMemo(() => searchParams.get('reset') || '', [searchParams]);
   const redirectTarget = useMemo(() => {
@@ -34,6 +34,7 @@ export default function LoginPage() {
     setSuccess('');
     setLoading(true);
 
+    let redirecting = false;
     try {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
@@ -57,15 +58,16 @@ export default function LoginPage() {
       };
       writeCachedSession(nextSession);
       emitSessionChanged(nextSession);
+      redirecting = true;
       setSuccess('Login successful. Redirecting...');
       setTimeout(() => {
         window.location.href = redirectTarget;
       }, 700);
-      return;
     } catch {
       setError('Network error. Please try again.');
+    } finally {
+      if (!redirecting) setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleReset = async (event: React.FormEvent) => {
@@ -83,6 +85,7 @@ export default function LoginPage() {
     }
 
     setLoading(true);
+    let redirecting = false;
 
     try {
       const response = await fetch('/api/auth/reset-password', {
@@ -95,15 +98,16 @@ export default function LoginPage() {
         setError(data.error || 'Unable to reset password');
         return;
       }
+      redirecting = true;
       setSuccess('Password reset successful. Redirecting to login...');
       setTimeout(() => {
         window.location.href = '/login';
       }, 900);
-      return;
     } catch {
       setError('Network error. Please try again.');
+    } finally {
+      if (!redirecting) setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -286,6 +290,20 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="bg-[#FAF8F5] min-h-[70vh] flex items-center justify-center px-4 py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-[#C68A3C]" />
+        </div>
+      }
+    >
+      <LoginPageContent />
+    </Suspense>
   );
 }
 

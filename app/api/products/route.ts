@@ -145,9 +145,9 @@ export async function GET(req: Request) {
     }
 
     // Paginated DB search & filtering (supports 10,000+ products smoothly)
-    const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
+    const page = Math.min(1000, Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1));
     const pageSize = Math.min(60, Math.max(1, Number.parseInt(searchParams.get('pageSize') || '24', 10) || 24));
-    const q = (searchParams.get('q') || '').trim();
+    const q = (searchParams.get('q') || '').trim().slice(0, 120);
     const category = (searchParams.get('category') || '').trim();
     const filter = (searchParams.get('filter') || '').trim();
     const sort = (searchParams.get('sort') || '').trim();
@@ -189,8 +189,8 @@ export async function GET(req: Request) {
       where.stock = { gt: 0 };
     }
 
-    const hasMin = Number.isFinite(minPrice) && minPrice > 0;
-    const hasMax = Number.isFinite(maxPrice) && maxPrice > 0;
+    const hasMin = Number.isFinite(minPrice) && minPrice > 0 && minPrice <= 10_000_000;
+    const hasMax = Number.isFinite(maxPrice) && maxPrice > 0 && maxPrice <= 10_000_000;
     if (hasMin && hasMax) {
       const low = Math.min(minPrice, maxPrice);
       const high = Math.max(minPrice, maxPrice);
@@ -251,7 +251,6 @@ export async function GET(req: Request) {
               ...serialized,
               sku: p.sku,
               category: p.category,
-              ...('variants' in p ? { variants: p.variants } : {}),
             };
           }
           return {

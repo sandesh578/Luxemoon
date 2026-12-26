@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { decrypt } from '@/lib/auth-edge';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
+import { assertSameOrigin } from '@/lib/security';
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 200;
@@ -17,12 +18,16 @@ type ResetPayload = {
 
 export async function POST(request: Request) {
   try {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return originErr;
+
     const ip = getClientIp(request);
     const limit = await checkAndRecordRateLimit({
       scope: 'reset_password',
       key: ip,
       limit: 10,
       windowMs: 15 * 60_000,
+      failClosed: true,
     });
     if (!limit.allowed) {
       return NextResponse.json(

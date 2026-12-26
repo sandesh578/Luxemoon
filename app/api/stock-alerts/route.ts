@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { checkAndRecordRateLimit, getClientIp } from '@/lib/rate-limit';
 import { isValidNepalMobile, normalizeNepalPhone } from '@/lib/nepal-validation';
+import { assertSameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,6 +15,9 @@ const StockAlertSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+
     const ip = getClientIp(req);
     const limit = await checkAndRecordRateLimit({
       scope: 'stock_alert',

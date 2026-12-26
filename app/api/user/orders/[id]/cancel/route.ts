@@ -87,10 +87,13 @@ export async function POST(
 
       for (const productId of Array.from(restoreMap.keys()).sort()) {
         const qty = restoreMap.get(productId) || 0;
+        const mainQty = order.items
+          .filter((it) => it.productId === productId)
+          .reduce((acc, it) => acc + it.quantity, 0);
         const lockedRows = await tx.$queryRaw<
-          Array<{ stock: number; variants: Prisma.JsonValue | null }>
+          Array<{ stock: number; totalOrdersCount: number; variants: Prisma.JsonValue | null }>
         >`
-          SELECT "stock", "variants" FROM "Product" WHERE "id" = ${productId} FOR UPDATE
+          SELECT "stock", "totalOrdersCount", "variants" FROM "Product" WHERE "id" = ${productId} FOR UPDATE
         `;
         const locked = lockedRows[0];
         if (!locked) continue;
@@ -113,6 +116,9 @@ export async function POST(
           where: { id: productId },
           data: {
             stock: newStock,
+            ...(mainQty > 0
+              ? { totalOrdersCount: Math.max(0, locked.totalOrdersCount - mainQty) }
+              : {}),
             ...(nextVariants !== undefined ? { variants: nextVariants } : {}),
           },
         });
@@ -150,6 +156,7 @@ export async function POST(
       revalidateTag('admin-dashboard');
       revalidatePath('/');
       revalidatePath('/shop');
+      revalidatePath('/category/[slug]', 'page');
       revalidatePath('/products/[slug]', 'page');
     } catch {
       // Ignore outside request store context

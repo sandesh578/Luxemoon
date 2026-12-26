@@ -21,69 +21,89 @@ export async function countMediaReferences(target: ReferenceCheckTarget): Promis
   if (cleanPublicId) orTerms.push({ contains: cleanPublicId });
   if (cleanUrl) orTerms.push({ equals: cleanUrl });
 
-  const [videoRefs, productUrlRefs, allProductsImages, categoryRefs, siteConfigRefs, transformationRefs, homepage] =
-    await Promise.all([
-      prisma.shoppableVideo.count({
-        where: {
-          ...(target.excludeShoppableVideoId ? { id: { not: target.excludeShoppableVideoId } } : {}),
-          OR: [
-            ...(cleanPublicId ? [{ videoPublicId: cleanPublicId }, { posterPublicId: cleanPublicId }] : []),
-            ...(cleanUrl
-              ? [
-                  { videoUrl: cleanUrl },
-                  { posterUrl: cleanUrl },
-                ]
-              : []),
-            ...(cleanPublicId
-              ? [
-                  { videoUrl: { contains: cleanPublicId } },
-                  { posterUrl: { contains: cleanPublicId } },
-                ]
-              : []),
-          ],
-        },
-      }),
-      prisma.product.count({
-        where: {
-          OR: orTerms.map((term) => ({ videoUrl: term })),
-        },
-      }),
-      prisma.product.findMany({
-        where: cleanUrl ? { images: { has: cleanUrl } } : undefined,
-        select: { id: true, images: true },
-        take: cleanUrl ? 10 : 500,
-      }),
-      prisma.category.count({
-        where: {
-          OR: orTerms.map((term) => ({ image: term })),
-        },
-      }),
-      prisma.siteConfig.findUnique({
-        where: { id: 1 },
-        select: { logoUrl: true, qrPaymentImageUrl: true, faviconUrl: true },
-      }),
-      prisma.transformation.count({
-        where: {
-          OR: [
-            ...orTerms.map((term) => ({ beforeImage: term })),
-            ...orTerms.map((term) => ({ afterImage: term })),
-          ],
-        },
-      }),
-      prisma.homepageContent.findUnique({
-        where: { id: 1 },
-        select: { heroSlides: true, banners: true, promotionalImages: true, communityReviews: true },
-      }),
-    ]);
+  const [
+    videoRefs,
+    productUrlRefs,
+    allProductsImages,
+    categoryRefs,
+    siteConfigRefs,
+    transformationRefs,
+    homepage,
+    reviewMatches,
+    orderProofRefs,
+  ] = await Promise.all([
+    prisma.shoppableVideo.count({
+      where: {
+        ...(target.excludeShoppableVideoId ? { id: { not: target.excludeShoppableVideoId } } : {}),
+        OR: [
+          ...(cleanPublicId ? [{ videoPublicId: cleanPublicId }, { posterPublicId: cleanPublicId }] : []),
+          ...(cleanUrl
+            ? [
+                { videoUrl: cleanUrl },
+                { posterUrl: cleanUrl },
+              ]
+            : []),
+          ...(cleanPublicId
+            ? [
+                { videoUrl: { contains: cleanPublicId } },
+                { posterUrl: { contains: cleanPublicId } },
+              ]
+            : []),
+        ],
+      },
+    }),
+    prisma.product.count({
+      where: {
+        OR: orTerms.map((term) => ({ videoUrl: term })),
+      },
+    }),
+    prisma.product.findMany({
+      select: { id: true, images: true, comparisonImages: true },
+    }),
+    prisma.category.count({
+      where: {
+        OR: orTerms.map((term) => ({ image: term })),
+      },
+    }),
+    prisma.siteConfig.findUnique({
+      where: { id: 1 },
+      select: { logoUrl: true, qrPaymentImageUrl: true, faviconUrl: true },
+    }),
+    prisma.transformation.count({
+      where: {
+        OR: [
+          ...orTerms.map((term) => ({ beforeImage: term })),
+          ...orTerms.map((term) => ({ afterImage: term })),
+        ],
+      },
+    }),
+    prisma.homepageContent.findUnique({
+      where: { id: 1 },
+      select: { heroSlides: true, banners: true, promotionalImages: true, communityReviews: true },
+    }),
+    prisma.review.findMany({
+      select: { images: true, video: true },
+    }),
+    prisma.order.count({
+      where: {
+        OR: orTerms.map((term) => ({ paymentProofUrl: term })),
+      },
+    }),
+  ]);
 
   let imageArrayMatches = 0;
   for (const prod of allProductsImages) {
-    if (
-      prod.images.some(
-        (img) => (cleanUrl && img === cleanUrl) || (cleanPublicId && img.includes(cleanPublicId))
-      )
-    ) {
+    const allImgs = [...(prod.images || []), ...(prod.comparisonImages || [])];
+    if (allImgs.some((img) => (cleanUrl && img === cleanUrl) || (cleanPublicId && img.includes(cleanPublicId)))) {
       imageArrayMatches++;
+    }
+  }
+
+  let reviewMediaMatches = 0;
+  for (const rev of reviewMatches) {
+    const revUrls = [...(rev.images || []), ...(rev.video ? [rev.video] : [])];
+    if (revUrls.some((img) => (cleanUrl && img === cleanUrl) || (cleanPublicId && img.includes(cleanPublicId)))) {
+      reviewMediaMatches++;
     }
   }
 
@@ -111,7 +131,9 @@ export async function countMediaReferences(target: ReferenceCheckTarget): Promis
     categoryRefs +
     siteConfigMatches +
     transformationRefs +
-    homepageMatches
+    homepageMatches +
+    reviewMediaMatches +
+    orderProofRefs
   );
 }
 
@@ -175,6 +197,10 @@ export async function deleteCloudinaryAssetIfUnused({
   if (!ok) {
     logger.error('media.cleanup.cloudinary_failed', { publicId: resolvedPublicId, result });
     return { deleted: false, reason: 'cloudinary_destroy_failed' };
+  }
+
+  if (result?.result === 'not_found') {
+    return { deleted: false, skipped: true, reason: 'not_found' };
   }
 
   logger.info('media.cleanup.deleted', { publicId: resolvedPublicId, resourceType: primaryType });

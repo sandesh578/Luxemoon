@@ -501,20 +501,20 @@ export default function HomepageManager() {
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
-                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Schedule Start (optional)</label>
+                                            <label className="block text-xs font-bold text-stone-500 uppercase mb-1">Schedule Start (optional)</label>
                                             <input
                                                 type="datetime-local"
                                                 className="w-full p-2 border rounded-lg text-xs"
-                                                value={slide.startsAt ? slide.startsAt.slice(0, 16) : ''}
+                                                value={slide.startsAt ? (() => { const d = new Date(slide.startsAt); if (Number.isNaN(d.getTime())) return ''; const pad = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; })() : ''}
                                                 onChange={(e) => updateHero(i, { startsAt: e.target.value ? new Date(e.target.value).toISOString() : null })}
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-bold text-stone-400 uppercase mb-1">Schedule End (optional)</label>
+                                            <label className="block text-xs font-bold text-stone-500 uppercase mb-1">Schedule End (optional)</label>
                                             <input
                                                 type="datetime-local"
                                                 className="w-full p-2 border rounded-lg text-xs"
-                                                value={slide.endsAt ? slide.endsAt.slice(0, 16) : ''}
+                                                value={slide.endsAt ? (() => { const d = new Date(slide.endsAt); if (Number.isNaN(d.getTime())) return ''; const pad = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; })() : ''}
                                                 onChange={(e) => updateHero(i, { endsAt: e.target.value ? new Date(e.target.value).toISOString() : null })}
                                             />
                                         </div>

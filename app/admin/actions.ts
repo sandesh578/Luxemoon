@@ -159,13 +159,41 @@ async function executeOrderStatusUpdate(
       }
       const sortedProductIds = Array.from(stockMap.keys()).sort();
 
+      const isReturnStatus =
+        newStatus === 'RETURN_REQUESTED' || newStatus === 'RETURNED' || newStatus === 'REFUNDED';
+
+      const statusGuard = await tx.order.updateMany({
+        where: { id: orderId, status: order.status },
+        data: {
+          status: newStatus as any,
+          rejectionReason: newStatus === 'CANCELLED' ? rejectionReason : undefined,
+          returnReason: isReturnStatus ? rejectionReason || order.returnReason : undefined,
+          refundAmount:
+            newStatus === 'REFUNDED'
+              ? refundAmount !== undefined
+                ? refundAmount
+                : decimalToNumber(order.total)
+              : undefined,
+          refundedAt: newStatus === 'REFUNDED' ? new Date() : undefined,
+          trackingNumber: trackingNumber !== undefined ? trackingNumber || null : undefined,
+          courierName: courierName !== undefined ? courierName || null : undefined,
+        },
+      });
+
+      if (statusGuard.count === 0) {
+        throw new Error('CONCURRENT_ORDER_UPDATE');
+      }
+
       if (wasHeld && willRelease) {
         for (const productId of sortedProductIds) {
           const qty = stockMap.get(productId) || 0;
+          const mainQty = order.items
+            .filter((it) => it.productId === productId)
+            .reduce((acc, it) => acc + it.quantity, 0);
           const lockedRows = await tx.$queryRaw<
-            Array<{ stock: number; variants: Prisma.JsonValue | null }>
+            Array<{ stock: number; totalOrdersCount: number; variants: Prisma.JsonValue | null }>
           >`
-            SELECT "stock", "variants" FROM "Product" WHERE "id" = ${productId} FOR UPDATE
+            SELECT "stock", "totalOrdersCount", "variants" FROM "Product" WHERE "id" = ${productId} FOR UPDATE
           `;
           const locked = lockedRows[0];
           if (!locked) continue;
@@ -188,6 +216,9 @@ async function executeOrderStatusUpdate(
             where: { id: productId },
             data: {
               stock: newStock,
+              ...(mainQty > 0
+                ? { totalOrdersCount: Math.max(0, locked.totalOrdersCount - mainQty) }
+                : {}),
               ...(nextVariants !== undefined ? { variants: nextVariants } : {}),
             },
           });
@@ -212,26 +243,12 @@ async function executeOrderStatusUpdate(
           });
         }
       } else if (!wasHeld && willHold) {
-        // Reactivating previously cancelled/returned order requires available stock & coupon capacity
-        if (order.couponId && order.status === 'CANCELLED') {
-          const couponRow = await tx.coupon.findUnique({
-            where: { id: order.couponId },
-            select: { id: true, usageLimit: true },
-          });
-          if (couponRow) {
-            await tx.coupon.updateMany({
-              where: {
-                id: couponRow.id,
-                ...(couponRow.usageLimit !== null
-                  ? { usageCount: { lt: couponRow.usageLimit } }
-                  : {}),
-              },
-              data: { usageCount: { increment: 1 } },
-            });
-          }
-        }
+        // Global Lock Order: Product rows first, then Coupon capacity check & increment
         for (const productId of sortedProductIds) {
           const qty = stockMap.get(productId) || 0;
+          const mainQty = order.items
+            .filter((it) => it.productId === productId)
+            .reduce((acc, it) => acc + it.quantity, 0);
           const lockedRows = await tx.$queryRaw<
             Array<{ stock: number; variants: Prisma.JsonValue | null }>
           >`
@@ -261,6 +278,7 @@ async function executeOrderStatusUpdate(
             where: { id: productId },
             data: {
               stock: newStock,
+              ...(mainQty > 0 ? { totalOrdersCount: { increment: mainQty } } : {}),
               ...(nextVariants !== undefined ? { variants: nextVariants } : {}),
             },
           });
@@ -278,31 +296,26 @@ async function executeOrderStatusUpdate(
             },
           });
         }
-      }
-
-      const isReturnStatus =
-        newStatus === 'RETURN_REQUESTED' || newStatus === 'RETURNED' || newStatus === 'REFUNDED';
-
-      const statusGuard = await tx.order.updateMany({
-        where: { id: orderId, status: order.status },
-        data: {
-          status: newStatus as any,
-          rejectionReason: newStatus === 'CANCELLED' ? rejectionReason : undefined,
-          returnReason: isReturnStatus ? rejectionReason || order.returnReason : undefined,
-          refundAmount:
-            newStatus === 'REFUNDED'
-              ? refundAmount !== undefined
-                ? refundAmount
-                : decimalToNumber(order.total)
-              : undefined,
-          refundedAt: newStatus === 'REFUNDED' ? new Date() : undefined,
-          trackingNumber: trackingNumber !== undefined ? trackingNumber || null : undefined,
-          courierName: courierName !== undefined ? courierName || null : undefined,
-        },
-      });
-
-      if (statusGuard.count === 0) {
-        return { error: 'Order status changed concurrently. Please refresh and retry.' as const };
+        if (order.couponId && order.status === 'CANCELLED') {
+          const couponRow = await tx.coupon.findUnique({
+            where: { id: order.couponId },
+            select: { id: true, usageLimit: true },
+          });
+          if (couponRow) {
+            const incremented = await tx.coupon.updateMany({
+              where: {
+                id: couponRow.id,
+                ...(couponRow.usageLimit !== null
+                  ? { usageCount: { lt: couponRow.usageLimit } }
+                  : {}),
+              },
+              data: { usageCount: { increment: 1 } },
+            });
+            if (incremented.count === 0) {
+              throw new Error('COUPON_CAPACITY_EXCEEDED');
+            }
+          }
+        }
       }
 
       const updated = await tx.order.findUniqueOrThrow({
@@ -367,7 +380,6 @@ async function executeOrderStatusUpdate(
     if (!options?.skipRevalidate) {
       revalidateTag('admin-dashboard');
       revalidatePath('/admin');
-      revalidatePath('/admin/orders');
       if (
         ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(newStatus) ||
         ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(result.fromStatus)
@@ -377,6 +389,7 @@ async function executeOrderStatusUpdate(
         revalidatePath('/admin/products');
         revalidatePath('/');
         revalidatePath('/shop');
+        revalidatePath('/category/[slug]', 'page');
         revalidatePath('/products/[slug]', 'page');
       }
     }
@@ -384,6 +397,12 @@ async function executeOrderStatusUpdate(
   } catch (error) {
     if (error instanceof Error && error.message === 'INSUFFICIENT_STOCK_REACTIVATE') {
       return { success: false, error: 'Insufficient stock to reactivate cancelled order' };
+    }
+    if (error instanceof Error && error.message === 'COUPON_CAPACITY_EXCEEDED') {
+      return { success: false, error: 'Coupon usage limit reached; order cannot be reactivated.' };
+    }
+    if (error instanceof Error && error.message === 'CONCURRENT_ORDER_UPDATE') {
+      return { success: false, error: 'Order status changed concurrently. Please refresh and retry.' };
     }
     logger.error('Failed to update status', error);
     return { success: false, error: 'Database error' };
@@ -868,6 +887,10 @@ export async function updateSiteConfig(
   });
 
   invalidateSiteConfig();
+  revalidateTag('admin-dashboard');
+  revalidatePath('/admin/products');
+  revalidatePath('/admin/inventory');
+  revalidatePath('/admin/coupons');
   revalidatePath('/', 'layout');
   revalidateTag('products');
   revalidatePath('/');
@@ -909,10 +932,12 @@ export async function createCategory(
       details: { name, slug },
     });
     revalidateTag('categories');
+    revalidateTag('products');
     revalidatePath('/admin/categories');
     revalidatePath('/');
     revalidatePath('/shop');
     revalidatePath('/category/[slug]', 'page');
+    revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch {
     return { success: false, error: 'Failed to create category' };
@@ -963,10 +988,12 @@ export async function updateCategory(
       entityId: id,
     });
     revalidateTag('categories');
+    revalidateTag('products');
     revalidatePath('/admin/categories');
     revalidatePath('/');
     revalidatePath('/shop');
     revalidatePath('/category/[slug]', 'page');
+    revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch {
     return { success: false, error: 'Failed to update category' };
@@ -1121,6 +1148,8 @@ export async function createProduct(
     revalidatePath('/admin/inventory');
     revalidatePath('/shop');
     revalidatePath('/');
+    revalidatePath('/category/[slug]', 'page');
+    revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch (error: any) {
     logger.error('Failed to create product', error);
@@ -1303,6 +1332,7 @@ export async function updateProduct(
     revalidatePath('/admin/inventory');
     revalidatePath('/shop');
     revalidatePath('/');
+    revalidatePath('/category/[slug]', 'page');
     revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch (error: any) {
@@ -1372,6 +1402,7 @@ export async function adjustProductStock(
     revalidatePath('/admin/products');
     revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/category/[slug]', 'page');
     revalidatePath('/products/[slug]', 'page');
     return { success: true, newStock: updated };
   } catch {
@@ -1455,6 +1486,7 @@ export async function deleteProduct(id: string): Promise<{ success: boolean; err
     revalidatePath('/admin/inventory');
     revalidatePath('/shop');
     revalidatePath('/');
+    revalidatePath('/category/[slug]', 'page');
     revalidatePath('/products/[slug]', 'page');
     return { success: true };
   } catch (error) {
@@ -1471,43 +1503,55 @@ function revalidateReviewPaths() {
   revalidatePath('/products/[slug]', 'page');
 }
 
-export async function approveReview(id: string): Promise<{ success: boolean }> {
+export async function approveReview(id: string): Promise<{ success: boolean; error?: string }> {
   const admin = await verifyAdmin();
-  await prisma.review.update({ where: { id }, data: { approved: true, isHidden: false } });
-  await recordAdminAuditLog({
-    adminEmail: admin.email,
-    action: 'REVIEW_APPROVED',
-    entityType: 'Review',
-    entityId: id,
-  });
-  revalidateReviewPaths();
-  return { success: true };
+  try {
+    await prisma.review.update({ where: { id }, data: { approved: true, isHidden: false } });
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: 'REVIEW_APPROVED',
+      entityType: 'Review',
+      entityId: id,
+    });
+    revalidateReviewPaths();
+    return { success: true };
+  } catch {
+    return { success: false, error: 'Failed to approve review' };
+  }
 }
 
-export async function rejectReview(id: string): Promise<{ success: boolean }> {
+export async function rejectReview(id: string): Promise<{ success: boolean; error?: string }> {
   const admin = await verifyAdmin();
-  await prisma.review.update({ where: { id }, data: { approved: false, isHidden: true } });
-  await recordAdminAuditLog({
-    adminEmail: admin.email,
-    action: 'REVIEW_REJECTED',
-    entityType: 'Review',
-    entityId: id,
-  });
-  revalidateReviewPaths();
-  return { success: true };
+  try {
+    await prisma.review.update({ where: { id }, data: { approved: false, isHidden: true } });
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: 'REVIEW_REJECTED',
+      entityType: 'Review',
+      entityId: id,
+    });
+    revalidateReviewPaths();
+    return { success: true };
+  } catch {
+    return { success: false, error: 'Failed to reject review' };
+  }
 }
 
-export async function deleteReview(id: string): Promise<{ success: boolean }> {
+export async function deleteReview(id: string): Promise<{ success: boolean; error?: string }> {
   const admin = await verifyAdmin();
-  await prisma.review.delete({ where: { id } });
-  await recordAdminAuditLog({
-    adminEmail: admin.email,
-    action: 'REVIEW_DELETED',
-    entityType: 'Review',
-    entityId: id,
-  });
-  revalidateReviewPaths();
-  return { success: true };
+  try {
+    await prisma.review.delete({ where: { id } });
+    await recordAdminAuditLog({
+      adminEmail: admin.email,
+      action: 'REVIEW_DELETED',
+      entityType: 'Review',
+      entityId: id,
+    });
+    revalidateReviewPaths();
+    return { success: true };
+  } catch {
+    return { success: false, error: 'Failed to delete review' };
+  }
 }
 
 export async function bulkModerateReviews(
@@ -2649,6 +2693,8 @@ export async function importProductsCsv(
               stock: row.stock,
               ...(row.expiryProvided ? { expiryDate: row.expiryDate } : {}),
               ...(row.isActive !== undefined ? { isActive: row.isActive } : {}),
+              isDeleted: false,
+              deletedAt: null,
               ...(row.description ? { description: row.description.trim() } : {}),
             },
           })
@@ -2686,6 +2732,7 @@ export async function importProductsCsv(
     revalidatePath('/admin/inventory');
     revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/category/[slug]', 'page');
     revalidatePath('/products/[slug]', 'page');
     return { success: true, created, updated };
   } catch (error) {

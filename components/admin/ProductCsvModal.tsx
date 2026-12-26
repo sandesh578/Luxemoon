@@ -73,9 +73,9 @@ export function ProductCsvToolbar() {
       sku?: string;
       priceInside: number;
       priceOutside: number;
-      originalPrice: number | null;
+      originalPrice?: number | null;
       stock: number;
-      expiryDate: string | null;
+      expiryDate?: string | null;
       isActive: boolean;
       description?: string;
     }> = [];
@@ -98,11 +98,18 @@ export function ProductCsvToolbar() {
         toast.error(`Row ${idx + 1}: Stock must be a non-negative integer.`);
         return;
       }
-      const origPrice = record.originalprice ? Number(record.originalprice) : null;
-      if (origPrice !== null && (!Number.isFinite(origPrice) || origPrice < 0)) {
+      const hasOrigPriceCol = Object.prototype.hasOwnProperty.call(record, 'originalprice');
+      const origPrice = hasOrigPriceCol
+        ? record.originalprice
+          ? Number(record.originalprice)
+          : null
+        : undefined;
+      if (origPrice !== undefined && origPrice !== null && (!Number.isFinite(origPrice) || origPrice < 0)) {
         toast.error(`Row ${idx + 1}: Invalid originalPrice value.`);
         return;
       }
+      const hasExpiryCol = Object.prototype.hasOwnProperty.call(record, 'expirydate');
+      const expiryVal = hasExpiryCol ? record.expirydate || null : undefined;
 
       rows.push({
         slug: record.slug || '',
@@ -112,7 +119,7 @@ export function ProductCsvToolbar() {
         priceOutside,
         originalPrice: origPrice,
         stock: stockNum,
-        expiryDate: record.expirydate || null,
+        expiryDate: expiryVal,
         isActive: record.isactive ? record.isactive.toLowerCase() !== 'false' : true,
         description: record.description || undefined,
       });

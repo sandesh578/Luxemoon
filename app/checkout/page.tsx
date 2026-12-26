@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useCart, useLocationContext, useConfig, useI18n } from '@/components/Providers';
 import { getOrFetchSession } from '@/lib/session-client';
 import { useRouter } from 'next/navigation';
@@ -94,11 +95,20 @@ export default function CheckoutPage() {
     () => `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
   );
 
-  const [form, setForm] = useState({
-    customerName: '', phone: '', email: '', province: 'Bagmati', district: 'Kathmandu',
-    address: '', landmark: '', notes: '', website: '',
-  });
-  const [deliveryZone, setDeliveryZone] = useState<'inside' | 'outside' | ''>('inside');
+  const [form, setForm] = useState(() => ({
+    customerName: '',
+    phone: '',
+    email: '',
+    province: isInsideValley ? 'Bagmati' : 'Gandaki',
+    district: isInsideValley ? 'Kathmandu' : 'Kaski',
+    address: '',
+    landmark: '',
+    notes: '',
+    website: '',
+  }));
+  const [deliveryZone, setDeliveryZone] = useState<'inside' | 'outside' | ''>(() =>
+    isInsideValley ? 'inside' : 'outside'
+  );
 
   const provinces = useMemo(() => Object.keys(SHIPPING_REGIONS), []);
   const districts = useMemo(() => getAreasForRegion(form.province), [form.province]);
@@ -114,16 +124,18 @@ export default function CheckoutPage() {
           fetch('/api/user/addresses'),
           fetch('/api/user/profile'),
         ]);
-        if (!addrRes.ok || !profileRes.ok) return;
-        const addresses = await addrRes.json();
-        const profile = await profileRes.json();
-        const defaultAddr = addresses.find((a: any) => a.isDefault) || addresses[0];
+        const addresses = addrRes.ok ? await addrRes.json().catch(() => []) : [];
+        const profile = profileRes.ok ? await profileRes.json().catch(() => null) : null;
+        if (!Array.isArray(addresses) && !profile) return;
+        const defaultAddr = Array.isArray(addresses)
+          ? addresses.find((a: any) => a.isDefault) || addresses[0]
+          : null;
         if (defaultAddr) {
           setForm(prev => ({
             ...prev,
             customerName: prev.customerName || defaultAddr.fullName || '',
             phone: prev.phone || defaultAddr.phone || '',
-            email: prev.email || profile.email || '',
+            email: prev.email || profile?.email || '',
             province: defaultAddr.province || prev.province,
             district: defaultAddr.district || prev.district,
             address: prev.address || defaultAddr.address || '',
@@ -152,9 +164,18 @@ export default function CheckoutPage() {
     }
   }, [form.district, setInsideValley]);
 
-  // Keep local deliveryZone synchronized if CartDrawer toggles LocationContext
+  // Keep local deliveryZone & province/district consistent when CartDrawer toggles LocationContext
   useEffect(() => {
     setDeliveryZone(isInsideValley ? 'inside' : 'outside');
+    setForm(prev => {
+      if (!isInsideValley && prev.district && isCoreUrbanArea(prev.district)) {
+        return { ...prev, province: 'Gandaki', district: 'Kaski' };
+      }
+      if (isInsideValley && prev.district && !isCoreUrbanArea(prev.district)) {
+        return { ...prev, province: 'Bagmati', district: 'Kathmandu' };
+      }
+      return prev;
+    });
   }, [isInsideValley]);
 
   // Auto-clear district when province changes
@@ -287,9 +308,22 @@ export default function CheckoutPage() {
 
   if (items.length === 0) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-20 text-center min-h-screen">
-        <h1 className="font-serif text-3xl font-bold text-stone-900 mb-4">{copy.emptyBag}</h1>
-        <a href="/shop" className="text-amber-700 font-bold hover:underline">{copy.continueShopping}</a>
+      <div className="bg-[#FAF8F5] min-h-[70vh] flex items-center justify-center px-4 py-16">
+        <div className="max-w-lg w-full bg-white rounded-[28px] border border-stone-200/85 p-10 sm:p-14 text-center space-y-4 shadow-[var(--lm-shadow-soft)]">
+          <div className="w-12 h-12 rounded-2xl bg-[#FBF7F1] border border-stone-200/70 flex items-center justify-center mx-auto text-[#C68A3C]">
+            <Truck className="w-6 h-6" />
+          </div>
+          <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#2E1F15]">{copy.emptyBag}</h1>
+          <p className="text-sm text-[#5C3A21]/80 max-w-sm mx-auto">
+            Add your Luxe Moon Nano Botox haircare ritual to your bag to continue to Cash on Delivery or QR checkout.
+          </p>
+          <Link
+            href="/shop"
+            className="inline-flex items-center justify-center px-8 py-3 bg-[#2E1F15] text-[#FDFCFB] rounded-full text-xs font-bold uppercase tracking-[0.14em] hover:bg-[#4A3222] transition-colors"
+          >
+            {copy.continueShopping}
+          </Link>
+        </div>
       </div>
     );
   }
@@ -381,22 +415,23 @@ export default function CheckoutPage() {
                 <div>
                   <label className="block text-sm font-bold text-stone-600 mb-1">{copy.province}</label>
                   <select
-                    className="w-full p-2.5 border border-stone-200 rounded-lg bg-white"
+                    className={`w-full p-2.5 border rounded-lg bg-white ${fieldErrors.province ? 'border-red-300 bg-red-50/30' : 'border-stone-200'}`}
                     value={form.province}
-                    onChange={e => set('province', e.target.value)}
+                    onChange={e => { set('province', e.target.value); if (fieldErrors.province) setFieldError('province', undefined); }}
                   >
                     <option value="">{copy.selectProvince}</option>
                     {provinces.map(p => (
                       <option key={p} value={p}>{p}</option>
                     ))}
                   </select>
+                  {fieldErrors.province && <p className="text-xs text-red-600 mt-1">{fieldErrors.province}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-stone-600 mb-1">{copy.district}</label>
                   <select
-                    className="w-full p-2.5 border border-stone-200 rounded-lg bg-white"
+                    className={`w-full p-2.5 border rounded-lg bg-white ${fieldErrors.district ? 'border-red-300 bg-red-50/30' : 'border-stone-200'}`}
                     value={form.district}
-                    onChange={e => set('district', e.target.value)}
+                    onChange={e => { set('district', e.target.value); if (fieldErrors.district) setFieldError('district', undefined); }}
                     disabled={!form.province}
                   >
                     <option value="">{form.province ? copy.selectDistrict : copy.selectProvinceFirst}</option>
@@ -404,6 +439,7 @@ export default function CheckoutPage() {
                       <option key={d} value={d}>{d}</option>
                     ))}
                   </select>
+                  {fieldErrors.district && <p className="text-xs text-red-600 mt-1">{fieldErrors.district}</p>}
                 </div>
               </div>
 

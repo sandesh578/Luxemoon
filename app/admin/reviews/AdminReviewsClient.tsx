@@ -218,10 +218,11 @@ export default function AdminReviewsClient({
                 <div className="divide-y divide-stone-100">
                     {paginated.map(r => (
                         <div key={r.id} className={`p-4 hover:bg-stone-50/50 transition-colors ${r.isHidden ? 'opacity-60 bg-stone-50' : ''}`}>
-                            <div className="flex items-start justify-between gap-4">
-                                <input type="checkbox" checked={selectedIds.includes(r.id)} onChange={() => toggleSelect(r.id)} aria-label="Select review" className="mt-1.5 w-4 h-4 accent-stone-900" />
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                                <div className="flex items-start gap-3 flex-1 min-w-0">
+                                <input type="checkbox" checked={selectedIds.includes(r.id)} onChange={() => toggleSelect(r.id)} aria-label="Select review" className="mt-1.5 w-4 h-4 accent-stone-900 shrink-0" />
                                 <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2 mb-1">
+                                    <div className="flex flex-wrap items-center gap-2 mb-1">
                                         <span className="font-bold text-stone-900">{r.userName}</span>
                                         <span className="text-xs text-stone-400">on</span>
                                         <span className="text-xs font-medium text-amber-700">{r.product.name}</span>
@@ -264,8 +265,9 @@ export default function AdminReviewsClient({
                                         </div>
                                     )}
                                 </div>
+                                </div>
 
-                                <div className="flex items-center gap-1 flex-shrink-0">
+                                <div className="flex flex-wrap items-center gap-1 flex-shrink-0 pl-7 sm:pl-0">
                                     <button onClick={() => handleToggleFeatured(r.id, r.isFeatured)} className={`p-1.5 rounded-lg border ${r.isFeatured ? 'bg-amber-50 border-amber-200 text-amber-600' : 'text-stone-400 border-stone-100 hover:bg-stone-50'}`} title="Toggle Featured">
                                         <Star className={`w-4 h-4 ${r.isFeatured ? 'fill-amber-500' : ''}`} />
                                     </button>

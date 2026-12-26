@@ -188,7 +188,7 @@ export const Footer = () => {
         </div>
       </div>
       <div className="max-w-7xl mx-auto mt-8 md:mt-10 pt-5 border-t border-stone-800 text-center text-xs text-stone-400">
-        &copy; {new Date().getFullYear()} {config.storeName}. {t('footer.allRightsReserved')}
+        &copy; 2026 {config.storeName}. {t('footer.allRightsReserved')}
       </div>
     </footer>
   );

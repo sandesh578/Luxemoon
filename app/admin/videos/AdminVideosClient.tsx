@@ -611,7 +611,7 @@ export function AdminVideosClient({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[740px] text-left border-collapse">
               <thead>
                 <tr className="bg-stone-50/90 border-b border-stone-200 text-[11px] font-bold uppercase tracking-wider text-stone-500">
                   <th className="py-3.5 px-3">Preview &amp; Title</th>
@@ -1040,11 +1040,11 @@ export function AdminVideosClient({
               <button
                 type="button"
                 disabled={savingForm}
-                onClick={() => void handleSaveForm(true)}
+                onClick={() => void handleSaveForm(form.id ? form.isPublished : true)}
                 className="px-5 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold hover:bg-stone-800 disabled:opacity-50 inline-flex items-center gap-2"
               >
                 {savingForm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {form.id ? 'Save & Publish' : 'Publish Video'}
+                {form.id ? (form.isPublished ? 'Save & Publish' : 'Save Changes') : 'Publish Video'}
               </button>
             </div>
           </div>

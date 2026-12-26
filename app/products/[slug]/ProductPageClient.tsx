@@ -107,7 +107,11 @@ import { calculateDiscountedPrice, isDiscountActive } from '@/lib/settings';
 
 export default function ProductPageClient({ product }: { product: ProductData }) {
     const variantList = Array.isArray(product.variants) ? product.variants.filter((v) => v?.name) : [];
-    const [selectedVariant, setSelectedVariant] = useState<string>(variantList[0]?.name || '');
+    const defaultVariantName =
+        variantList.find((v) => typeof v.stock !== 'number' || v.stock > 0)?.name ||
+        variantList[0]?.name ||
+        '';
+    const [selectedVariant, setSelectedVariant] = useState<string>(defaultVariantName);
     const [selectedImage, setSelectedImage] = useState(0);
     const [quantity, setQuantity] = useState(1);
     const [showVideo, setShowVideo] = useState(false);
@@ -420,18 +424,26 @@ export default function ProductPageClient({ product }: { product: ProductData })
                             <div className="flex flex-wrap gap-2">
                                 {variantList.map((v) => {
                                     const active = selectedVariant === v.name;
+                                    const isOptionOut = typeof v.stock === 'number' && v.stock <= 0;
                                     return (
                                         <button
                                             key={v.name}
                                             type="button"
                                             onClick={() => setSelectedVariant(v.name)}
-                                            className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+                                            className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
                                                 active
                                                     ? 'bg-stone-900 text-white border-stone-900 shadow-sm'
-                                                    : 'bg-white text-stone-700 border-stone-200 hover:border-amber-500'
+                                                    : isOptionOut
+                                                      ? 'bg-stone-50 text-stone-400 border-stone-200 hover:border-stone-300'
+                                                      : 'bg-white text-stone-700 border-stone-200 hover:border-amber-500'
                                             }`}
                                         >
-                                            {v.name}
+                                            <span className={isOptionOut && !active ? 'line-through' : ''}>{v.name}</span>
+                                            {isOptionOut && (
+                                                <span className={`text-[10px] font-semibold ${active ? 'text-amber-300' : 'text-rose-600'}`}>
+                                                    (Out of stock)
+                                                </span>
+                                            )}
                                         </button>
                                     );
                                 })}

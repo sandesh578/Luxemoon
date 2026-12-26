@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -26,6 +26,7 @@ import { useConfig, useCart } from '@/components/Providers';
 import { formatCurrency } from '@/lib/currency';
 import { getAreasForRegion, SHIPPING_REGIONS } from '@/lib/region-data';
 import { clearCachedSession, emitSessionChanged } from '@/lib/session-client';
+import { optimizeImage } from '@/lib/image';
 import { toast } from 'sonner';
 
 type Tab = 'profile' | 'addresses' | 'orders';
@@ -118,7 +119,7 @@ const STATUS_COLORS: Record<string, string> = {
   REFUNDED: 'bg-teal-100 text-teal-800',
 };
 
-export default function AccountPage() {
+function AccountPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const config = useConfig();
@@ -132,6 +133,7 @@ export default function AccountPage() {
   const [ordersPage, setOrdersPage] = useState(1);
   const [ordersTotalPages, setOrdersTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   // Profile edit state
@@ -174,35 +176,47 @@ export default function AccountPage() {
       router.replace('/login?redirect=/account');
       return;
     }
-    if (res.ok) {
-      const data = await res.json();
-      setProfile(data);
-      setEditName(data.name);
-      setEditPhone(data.phone || '');
+    if (!res.ok) {
+      throw new Error('Could not load account profile.');
     }
+    const data = await res.json();
+    setProfile(data);
+    setEditName(data.name);
+    setEditPhone(data.phone || '');
   }, [router]);
 
   const fetchAddresses = useCallback(async () => {
     const res = await fetch('/api/user/addresses');
-    if (res.ok) setAddresses(await res.json());
+    if (!res.ok) {
+      throw new Error('Could not load saved addresses.');
+    }
+    setAddresses(await res.json());
   }, []);
 
   const fetchOrders = useCallback(async (page = 1) => {
     const res = await fetch(`/api/user/orders?page=${page}`);
-    if (res.ok) {
-      const data = await res.json();
-      setOrders(data.orders);
-      setOrdersTotalPages(data.totalPages);
-      setOrdersPage(data.currentPage);
+    if (!res.ok) {
+      throw new Error('Could not load orders.');
     }
+    const data = await res.json();
+    setOrders(data.orders);
+    setOrdersTotalPages(data.totalPages);
+    setOrdersPage(data.currentPage);
   }, []);
 
-  useEffect(() => {
+  const loadAccountData = useCallback(() => {
     setLoading(true);
-    Promise.all([fetchProfile(), fetchAddresses(), fetchOrders()]).finally(() =>
-      setLoading(false)
-    );
+    setLoadError('');
+    Promise.all([fetchProfile(), fetchAddresses(), fetchOrders()])
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Unable to load account details.');
+      })
+      .finally(() => setLoading(false));
   }, [fetchProfile, fetchAddresses, fetchOrders]);
+
+  useEffect(() => {
+    loadAccountData();
+  }, [loadAccountData]);
 
   useEffect(() => {
     const tab = searchParams.get('tab');
@@ -304,13 +318,21 @@ export default function AccountPage() {
 
   const handleBuyAgain = (order: Order) => {
     let added = 0;
+    let skippedInvalidVariant = 0;
     for (const item of order.items) {
       const p = item.product;
       if (!p || !p.isActive || p.isArchived || p.isDeleted || p.isDraft || p.stock <= 0) continue;
+      const productVariants = Array.isArray(p.variants) ? p.variants.filter((v) => v?.name) : [];
       const matchedVariant =
-        item.variantLabel && Array.isArray(p.variants)
-          ? p.variants.find((v) => v?.name === item.variantLabel)
+        item.variantLabel && productVariants.length > 0
+          ? productVariants.find((v) => v?.name === item.variantLabel)
           : null;
+      if (item.variantLabel && productVariants.length > 0 && !matchedVariant) {
+        skippedInvalidVariant++;
+        continue;
+      }
+      const resolvedVariantLabel =
+        productVariants.length > 0 ? matchedVariant?.name || productVariants[0].name : null;
       const effectiveStock =
         typeof matchedVariant?.stock === 'number'
           ? Math.min(p.stock, Math.max(0, matchedVariant.stock))
@@ -342,7 +364,7 @@ export default function AccountPage() {
           images: p.images || [],
           features: [],
           category: 'Haircare',
-          variantLabel: item.variantLabel || null,
+          variantLabel: resolvedVariantLabel,
         },
         Math.min(item.quantity, effectiveStock)
       );
@@ -350,6 +372,8 @@ export default function AccountPage() {
     }
     if (added > 0) {
       toast.success(`Added ${added} item${added > 1 ? 's' : ''} back to your bag`);
+    } else if (skippedInvalidVariant > 0) {
+      toast.error('Option from this past order changed. Please select a new option on the product page.');
     } else {
       toast.error('Items from this order are currently out of stock');
     }
@@ -367,18 +391,26 @@ export default function AccountPage() {
           `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;">${escapeHtml(it.product.name)}${it.variantLabel ? ` (${escapeHtml(it.variantLabel)})` : ''}</td><td style="text-align:center;border-bottom:1px solid #eee;">${it.quantity}</td><td style="text-align:right;border-bottom:1px solid #eee;">${escapeHtml(formatPrice(it.price * it.quantity))}</td></tr>`
       )
       .join('');
+    const breakdownRows = [
+      order.deliveryFee && order.deliveryFee > 0
+        ? `<tr><td colspan="2" style="padding:6px 0;color:#57534e;">Delivery & COD Fee</td><td style="text-align:right;padding:6px 0;">${escapeHtml(formatPrice(order.deliveryFee))}</td></tr>`
+        : '',
+      order.couponDiscount && order.couponDiscount > 0
+        ? `<tr><td colspan="2" style="padding:6px 0;color:#059669;">Coupon Discount</td><td style="text-align:right;padding:6px 0;color:#059669;">-${escapeHtml(formatPrice(order.couponDiscount))}</td></tr>`
+        : '',
+    ].join('');
     win.document.write(`
       <html><head><title>Receipt #${escapeHtml(order.id.slice(-8).toUpperCase())}</title></head>
       <body style="font-family:Arial,sans-serif;padding:28px;color:#1c1917;max-width:620px;margin:0 auto;">
         <h1 style="margin:0;">${escapeHtml(config.storeName)}</h1>
-        <p style="color:#57534e;font-size:12px;">Order Receipt #${escapeHtml(order.id.slice(-8).toUpperCase())} • ${escapeHtml(new Date(order.createdAt).toLocaleDateString())}</p>
+        <p style="color:#57534e;font-size:12px;">Order Receipt #${escapeHtml(order.id.slice(-8).toUpperCase())} • ${escapeHtml(new Date(order.createdAt).toLocaleDateString('en-US', { timeZone: 'Asia/Kathmandu' }))}</p>
         <hr/>
         <p style="font-size:13px;"><strong>Customer:</strong> ${escapeHtml(order.customerName)} (${escapeHtml(order.phone || '')})<br/>
         <strong>Address:</strong> ${escapeHtml(order.address || '')}, ${escapeHtml(order.district || '')}, ${escapeHtml(order.province || '')}<br/>
         <strong>Status:</strong> ${escapeHtml(order.status)} | <strong>Payment:</strong> ${escapeHtml(order.paymentMethod || 'COD')}</p>
         <table style="width:100%;border-collapse:collapse;font-size:13px;">
           <thead><tr><th style="text-align:left;">Item</th><th>Qty</th><th style="text-align:right;">Total</th></tr></thead>
-          <tbody>${itemsRows}</tbody>
+          <tbody>${itemsRows}${breakdownRows}</tbody>
         </table>
         <div style="text-align:right;margin-top:16px;font-size:16px;"><strong>Total Paid/Due: ${escapeHtml(formatPrice(order.total))}</strong></div>
         <script>window.print();</script>
@@ -516,12 +548,16 @@ export default function AccountPage() {
               </h1>
               <div className="flex items-center gap-2 text-stone-500">
                 <p className="text-sm font-medium">
-                  Welcome back, <span className="text-amber-800">{profile?.name}</span>
+                  Welcome back, <span className="text-amber-800">{profile?.name || 'Valued Customer'}</span>
                 </p>
-                <span className="w-1 h-1 rounded-full bg-stone-300" />
-                <p className="text-[10px] uppercase tracking-widest font-bold">
-                  Member since {new Date(profile?.createdAt || '').getFullYear()}
-                </p>
+                {profile?.createdAt && (
+                  <>
+                    <span className="w-1 h-1 rounded-full bg-stone-300" />
+                    <p className="text-[10px] uppercase tracking-widest font-bold">
+                      Member since {new Date(profile.createdAt).getFullYear()}
+                    </p>
+                  </>
+                )}
               </div>
             </div>
             <button
@@ -531,6 +567,18 @@ export default function AccountPage() {
               <LogOut className="w-4 h-4" /> Sign Out
             </button>
           </div>
+          {loadError && (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={loadAccountData}
+                className="px-3 py-1 rounded-full bg-white border border-rose-200 text-rose-800 hover:bg-rose-100"
+              >
+                Retry
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="relative mb-12">
@@ -938,12 +986,26 @@ export default function AccountPage() {
                       <div className="p-6 md:p-8 bg-stone-50/50 border-b border-stone-100">
                         <div className="flex flex-wrap items-center justify-between gap-4">
                           <div>
-                            <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest mb-1">
-                              Order Ref
+                            <p className="text-[10px] font-bold text-stone-500 uppercase tracking-widest mb-1">
+                              Order Ref •{' '}
+                              {new Date(order.createdAt).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                                timeZone: 'Asia/Kathmandu',
+                              })}
                             </p>
-                            <p className="text-sm font-bold text-stone-900 font-mono">
-                              #{order.id.slice(-8).toUpperCase()}
-                            </p>
+                            <div className="flex items-center gap-3">
+                              <p className="text-sm font-bold text-stone-900 font-mono">
+                                #{order.id.slice(-8).toUpperCase()}
+                              </p>
+                              <Link
+                                href={`/order-confirmation/${order.id}`}
+                                className="text-xs font-semibold text-amber-800 hover:underline"
+                              >
+                                Details
+                              </Link>
+                            </div>
                           </div>
 
                           <div className="flex items-center gap-6">
@@ -978,10 +1040,10 @@ export default function AccountPage() {
                               <div className="w-14 h-14 rounded-xl bg-stone-50 overflow-hidden shrink-0 relative border border-stone-100">
                                 {item.product.images?.[0] && (
                                   <Image
-                                    src={item.product.images[0]}
+                                    src={optimizeImage(item.product.images[0])}
                                     alt={item.product.name}
                                     fill
-                                    className="object-cover"
+                                    className="object-contain p-0.5"
                                     sizes="56px"
                                   />
                                 )}
@@ -1057,5 +1119,19 @@ export default function AccountPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function AccountPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center">
+          <Loader2 className="w-8 h-8 animate-spin text-[#C68A3C]" />
+        </div>
+      }
+    >
+      <AccountPageContent />
+    </Suspense>
   );
 }

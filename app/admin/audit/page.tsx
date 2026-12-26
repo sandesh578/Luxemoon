@@ -151,7 +151,7 @@ export default async function AdminAuditPage({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[680px] text-left text-xs">
               <thead className="bg-stone-50 border-b border-stone-200 text-stone-600 uppercase tracking-wider">
                 <tr>
                   <th className="px-4 py-3 font-bold">Timestamp</th>

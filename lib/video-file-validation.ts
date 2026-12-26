@@ -34,6 +34,18 @@ export async function inspectImageMagicBytes(
   if (allowSvg) {
     const text = new TextDecoder().decode(buf).trim().toLowerCase();
     if (text.startsWith('<svg') || text.startsWith('<?xml')) {
+      const fullText = (await file.slice(0, 512 * 1024).text()).toLowerCase();
+      if (
+        fullText.includes('<script') ||
+        fullText.includes('javascript:') ||
+        fullText.includes('<foreignobject') ||
+        /\son[a-z]+\s*=/.test(fullText)
+      ) {
+        return {
+          valid: false,
+          reason: 'SVG logo contains active script or event-handler markup and was rejected.',
+        };
+      }
       return { valid: true };
     }
   }

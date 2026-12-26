@@ -283,7 +283,7 @@ export function InventoryClient(props: Props) {
       <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
         {props.tab === 'levels' ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[700px] text-left text-xs">
               <thead className="bg-stone-50 border-b border-stone-200 text-stone-600 uppercase tracking-wider">
                 <tr>
                   <th className="px-4 py-3 font-bold">Product</th>
@@ -366,7 +366,7 @@ export function InventoryClient(props: Props) {
           </div>
         ) : props.tab === 'ledger' ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[700px] text-left text-xs">
               <thead className="bg-stone-50 border-b border-stone-200 text-stone-600 uppercase tracking-wider">
                 <tr>
                   <th className="px-4 py-3 font-bold">Date</th>
@@ -411,7 +411,7 @@ export function InventoryClient(props: Props) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[700px] text-left text-xs">
               <thead className="bg-stone-50 border-b border-stone-200 text-stone-600 uppercase tracking-wider">
                 <tr>
                   <th className="px-4 py-3 font-bold">Requested</th>

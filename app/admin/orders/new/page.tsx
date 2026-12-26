@@ -29,8 +29,11 @@ export default async function NewManualOrderPage() {
   }));
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8">
-      <h1 className="text-3xl font-serif font-bold text-stone-900 mb-8">Create Manual Order</h1>
+    <div className="max-w-5xl mx-auto">
+      <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-amber-800 mb-1">
+        Order Desk
+      </p>
+      <h1 className="text-3xl font-serif font-bold text-stone-900 mb-6">Create Manual Order</h1>
       <ManualOrderForm products={initialProducts} />
     </div>
   );

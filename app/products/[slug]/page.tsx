@@ -137,6 +137,7 @@ const getRelatedProducts = (productId: string, categoryId: string | null) => uns
         discountEnd: true,
         stock: true,
         images: true,
+        variants: true,
       },
       take: 2,
       orderBy: { stock: 'desc' }
