@@ -36,22 +36,23 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FDFCFB] flex items-center justify-center p-4 animate-in fade-in duration-300">
+    <div className="bg-[#FAF8F5] flex items-center justify-center px-4 py-12 sm:py-16 animate-in fade-in duration-300">
       <div className="max-w-md w-full">
-        <div className="bg-white rounded-[40px] shadow-[0_20px_50px_rgba(92,58,33,0.08)] p-8 md:p-12 border border-stone-100 relative overflow-hidden">
-          {/* Subtle Background Accent */}
-          <div className="absolute -top-24 -right-24 w-48 h-48 bg-amber-50 rounded-full blur-3xl opacity-50" />
-          
+        <div className="bg-white rounded-[28px] shadow-[var(--lm-shadow-soft)] p-7 sm:p-10 border border-stone-200/85 relative overflow-hidden">
           <div className="relative z-10">
-            <div className="mb-10 text-center">
-              <Link href="/" className="inline-block mb-8 group">
-                <div className="flex flex-col items-center">
-                  <span className="font-serif text-3xl font-bold tracking-tighter text-stone-900 uppercase group-hover:text-amber-800 transition-colors">LUXE MOON</span>
-                  <div className="h-px w-8 bg-amber-700 mt-1 transition-all group-hover:w-12" />
-                </div>
+            <div className="mb-8 text-center">
+              <Link href="/" className="inline-flex flex-col items-center mb-6 group">
+                <span className="font-serif text-2xl tracking-wide text-[#2E1F15] group-hover:text-[#A8611E] transition-colors">
+                  LUXE MOON NEPAL
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#A8611E] mt-0.5">
+                  Rooted in Korea
+                </span>
               </Link>
-              <h2 className="text-2xl font-bold text-stone-900">Recovery</h2>
-              <p className="mt-2 text-sm text-stone-500 leading-relaxed">Enter your registered email and we&apos;ll send a link to reset your password.</p>
+              <h2 className="text-2xl font-serif font-medium text-[#2E1F15]">Account Recovery</h2>
+              <p className="mt-2 text-sm text-[#5C3A21]/80 leading-relaxed">
+                Enter your registered email and we&apos;ll send a link to reset your password.
+              </p>
             </div>
 
             {error && (
@@ -69,12 +70,12 @@ export default function ForgotPasswordPage() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-stone-400 uppercase tracking-widest ml-1">Email Address</label>
-                <div className="w-full px-5 py-4 rounded-2xl border border-stone-100 bg-stone-50/50 focus-within:ring-2 focus-within:ring-amber-200/50 focus-within:bg-white focus-within:border-amber-200 transition-all duration-300 flex items-center gap-4 group">
-                  <Mail className="h-4 w-4 text-stone-400 group-focus-within:text-amber-700 transition-colors" />
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#2E1F15] uppercase tracking-[0.14em] ml-0.5">Email Address</label>
+                <div className="w-full px-4 py-3.5 rounded-xl border border-stone-200/90 bg-[#FBF7F1]/40 focus-within:ring-2 focus-within:ring-[#C68A3C]/25 focus-within:bg-white focus-within:border-[#C68A3C] transition-all flex items-center gap-3 group">
+                  <Mail className="h-4 w-4 text-stone-400 group-focus-within:text-[#A8611E] transition-colors" />
                   <input
-                    className="w-full bg-transparent text-sm font-medium outline-none text-stone-900 placeholder:text-stone-300"
+                    className="w-full bg-transparent text-sm font-medium outline-none text-[#2E1F15] placeholder:text-stone-400"
                     type="email"
                     autoComplete="email"
                     placeholder="e.g. your@email.com"
@@ -85,20 +86,20 @@ export default function ForgotPasswordPage() {
                 </div>
               </div>
 
-              <button 
-                type="submit" 
-                disabled={loading} 
-                className="w-full rounded-full bg-stone-900 px-6 py-4 text-sm font-bold text-white transition-all hover:bg-stone-800 shadow-xl shadow-stone-900/10 active:scale-95 disabled:opacity-60 flex items-center justify-center gap-3"
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-full bg-[#2E1F15] px-6 py-3.5 text-sm font-semibold text-[#FDFCFB] transition-all hover:bg-[#4A3222] shadow-sm active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-3"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {loading ? 'Sending Link...' : 'Send Reset Link'}
                 {!loading && <ArrowRight className="h-4 w-4" />}
               </button>
 
-              <div className="pt-4 text-center">
-                <Link 
-                  href="/login" 
-                  className="inline-flex items-center gap-2 text-xs font-bold text-stone-400 hover:text-stone-900 transition-colors"
+              <div className="pt-2 text-center">
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-2 text-xs font-bold text-[#5C3A21]/75 hover:text-[#2E1F15] transition-colors"
                 >
                   <ArrowRight className="h-3 w-3 rotate-180" />
                   Back to Login

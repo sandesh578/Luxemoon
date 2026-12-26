@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { AuthBrandPanel } from '@/components/AuthBrandPanel';
 import { emitSessionChanged, writeCachedSession } from '@/lib/session-client';
 
 export default function LoginPage() {
@@ -106,45 +107,42 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7efe8] overflow-x-hidden overflow-y-auto animate-in fade-in duration-300">
-      <div className="relative min-h-screen">
-        <div className="absolute -top-24 -right-20 w-72 h-72 rounded-full bg-amber-200/40 blur-3xl pointer-events-none" />
-        <div className="absolute top-40 -left-24 w-64 h-64 rounded-full bg-stone-300/40 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-[-120px] left-1/2 -translate-x-1/2 w-[560px] h-[280px] rounded-full bg-white/40 blur-3xl pointer-events-none" />
+    <div className="bg-[#FAF8F5] overflow-x-hidden animate-in fade-in duration-300">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-12 lg:py-16">
+        <div className="grid gap-7 lg:grid-cols-[1.05fr_450px] items-stretch">
+          <AuthBrandPanel
+            headlineLine1="Your Haircare"
+            headlineLine2="Ritual Awaits."
+            description="Sign in to track your Luxe Moon Nepal orders, manage saved delivery addresses across all 77 districts, and reorder your Nano Botox routine in seconds."
+            imageSrc="/products/combo.png"
+            imageAlt="Luxe Moon Nano Botox 4-in-1 Shampoo, Mask, and Serum"
+            imageCaption="Nano Botox 4-in-1 Complete 3-Step Combo"
+            highlights={[
+              'Live order tracking & WhatsApp delivery updates',
+              'Saved Kathmandu Valley & 77-district checkout addresses',
+            ]}
+          />
 
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-20">
-          <div className="grid gap-6 lg:grid-cols-[1fr_460px] items-stretch">
-            <section className="hidden lg:flex rounded-3xl border border-stone-200/80 bg-white/65 backdrop-blur-sm p-10 xl:p-12 shadow-sm flex-col justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.24em] text-amber-700">Luxe Moon</p>
-                <h1 className="mt-3 text-4xl xl:text-5xl font-serif text-stone-900 leading-tight">
-                  Clean Rituals.
-                  <br />
-                  Premium Results.
-                </h1>
-                <p className="mt-5 text-stone-600 max-w-md">
-                  Secure account access, faster checkout, and complete order visibility in one place.
+          <section className="flex items-center justify-center">
+            <div className="max-w-md w-full bg-white rounded-[28px] shadow-[var(--lm-shadow-soft)] p-7 sm:p-9 border border-stone-200/85">
+              <div className="mb-7 text-center">
+                <Link href="/" className="inline-flex flex-col items-center group">
+                  <span className="font-serif text-2xl tracking-wide text-[#2E1F15] group-hover:text-[#A8611E] transition-colors">
+                    LUXE MOON NEPAL
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#A8611E] mt-0.5">
+                    Rooted in Korea
+                  </span>
+                </Link>
+                <h2 className="mt-4 text-2xl font-serif font-medium text-[#2E1F15]">
+                  {isResetMode ? 'Set New Password' : 'Welcome Back'}
+                </h2>
+                <p className="mt-1 text-sm text-[#5C3A21]/75">
+                  {isResetMode
+                    ? 'Create a secure password to continue.'
+                    : 'Sign in to access your orders, wishlist, and saved addresses.'}
                 </p>
               </div>
-              <div className="grid grid-cols-1 gap-3">
-                <div className="rounded-2xl bg-stone-900 text-stone-100 px-4 py-3 text-sm">Personalized account dashboard</div>
-                <div className="rounded-2xl bg-white border border-stone-200 px-4 py-3 text-sm text-stone-700">Track orders and manage profile securely</div>
-              </div>
-            </section>
-
-            <section className="flex items-center justify-center">
-              <div className="max-w-md w-full bg-white/90 backdrop-blur-sm rounded-3xl shadow-lg p-8 border border-stone-200/80">
-                <div className="mb-7 text-center">
-                  <Link href="/" className="inline-block">
-                    <span className="font-serif text-2xl tracking-wide text-stone-900">LUXE MOON</span>
-                  </Link>
-                  <h2 className="mt-4 text-2xl font-semibold text-stone-900">
-                    {isResetMode ? 'Set New Password' : 'Welcome Back'}
-                  </h2>
-                  <p className="mt-1 text-sm text-stone-500">
-                    {isResetMode ? 'Create a secure password to continue.' : 'Sign in to your account and continue shopping.'}
-                  </p>
-                </div>
 
                 {error && (
                   <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 animate-in fade-in duration-200">
@@ -160,8 +158,8 @@ export default function LoginPage() {
                 {!isResetMode ? (
                   <form onSubmit={handleLogin} className="space-y-4">
                     <label className="block">
-                      <span className="mb-1.5 block text-sm font-medium text-stone-700">Email</span>
-                      <div className="w-full px-4 py-3 rounded-lg border border-gray-200 focus-within:ring-2 focus-within:ring-amber-400 flex items-center gap-3">
+                      <span className="mb-1.5 block text-sm font-medium text-[#2E1F15]">Email</span>
+                      <div className="w-full px-4 py-3 rounded-xl border border-stone-200/90 bg-white focus-within:border-[#C68A3C] focus-within:ring-2 focus-within:ring-[#C68A3C]/25 flex items-center gap-3">
                         <Mail className="h-4 w-4 text-stone-400" />
                         <input
                           className="w-full bg-transparent text-sm outline-none"
@@ -176,8 +174,8 @@ export default function LoginPage() {
                     </label>
 
                     <label className="block">
-                      <span className="mb-1.5 block text-sm font-medium text-stone-700">Password</span>
-                      <div className="w-full px-4 py-3 rounded-lg border border-gray-200 focus-within:ring-2 focus-within:ring-amber-400 flex items-center gap-3">
+                      <span className="mb-1.5 block text-sm font-medium text-[#2E1F15]">Password</span>
+                      <div className="w-full px-4 py-3 rounded-xl border border-stone-200/90 bg-white focus-within:border-[#C68A3C] focus-within:ring-2 focus-within:ring-[#C68A3C]/25 flex items-center gap-3">
                         <LockKeyhole className="h-4 w-4 text-stone-400" />
                         <input
                           className="w-full bg-transparent text-sm outline-none"
@@ -208,15 +206,15 @@ export default function LoginPage() {
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:opacity-60 flex items-center justify-center gap-2"
+                      className="w-full rounded-full bg-[#2E1F15] px-4 py-3.5 text-sm font-semibold text-[#FDFCFB] transition hover:bg-[#4A3222] disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm active:scale-[0.98]"
                     >
                       {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                       Login <ArrowRight className="h-4 w-4" />
                     </button>
 
-                    <p className="pt-1 text-center text-sm text-stone-600">
+                    <p className="pt-1 text-center text-sm text-[#5C3A21]/80">
                       Don&apos;t have an account?{' '}
-                      <Link href="/signup" className="font-semibold text-stone-900 hover:text-amber-700">
+                      <Link href="/signup" className="font-semibold text-[#2E1F15] hover:text-[#A8611E]">
                         Sign up
                       </Link>
                     </p>
@@ -224,8 +222,8 @@ export default function LoginPage() {
                 ) : (
                   <form onSubmit={handleReset} className="space-y-4">
                     <label className="block">
-                      <span className="mb-1.5 block text-sm font-medium text-stone-700">New Password</span>
-                      <div className="w-full px-4 py-3 rounded-lg border border-gray-200 focus-within:ring-2 focus-within:ring-amber-400 flex items-center gap-3">
+                      <span className="mb-1.5 block text-sm font-medium text-[#2E1F15]">New Password</span>
+                      <div className="w-full px-4 py-3 rounded-xl border border-stone-200/90 bg-white focus-within:border-[#C68A3C] focus-within:ring-2 focus-within:ring-[#C68A3C]/25 flex items-center gap-3">
                         <LockKeyhole className="h-4 w-4 text-stone-400" />
                         <input
                           className="w-full bg-transparent text-sm outline-none"
@@ -249,8 +247,8 @@ export default function LoginPage() {
                     </label>
 
                     <label className="block">
-                      <span className="mb-1.5 block text-sm font-medium text-stone-700">Confirm Password</span>
-                      <div className="w-full px-4 py-3 rounded-lg border border-gray-200 focus-within:ring-2 focus-within:ring-amber-400 flex items-center gap-3">
+                      <span className="mb-1.5 block text-sm font-medium text-[#2E1F15]">Confirm Password</span>
+                      <div className="w-full px-4 py-3 rounded-xl border border-stone-200/90 bg-white focus-within:border-[#C68A3C] focus-within:ring-2 focus-within:ring-[#C68A3C]/25 flex items-center gap-3">
                         <LockKeyhole className="h-4 w-4 text-stone-400" />
                         <input
                           className="w-full bg-transparent text-sm outline-none"
@@ -276,7 +274,7 @@ export default function LoginPage() {
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:opacity-60 flex items-center justify-center gap-2"
+                      className="w-full rounded-full bg-[#2E1F15] px-4 py-3.5 text-sm font-semibold text-[#FDFCFB] transition hover:bg-[#4A3222] disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm active:scale-[0.98]"
                     >
                       {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                       Reset Password <ArrowRight className="h-4 w-4" />
@@ -285,7 +283,6 @@ export default function LoginPage() {
                 )}
               </div>
             </section>
-          </div>
         </div>
       </div>
     </div>

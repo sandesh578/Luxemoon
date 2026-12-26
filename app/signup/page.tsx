@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail, Phone, User } from 'lucide-react';
 import { useState } from 'react';
+import { AuthBrandPanel } from '@/components/AuthBrandPanel';
 import { emitSessionChanged, writeCachedSession } from '@/lib/session-client';
 
 export default function SignupPage() {
@@ -68,41 +69,38 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7efe8] overflow-x-hidden overflow-y-auto animate-in fade-in duration-300">
-      <div className="relative min-h-screen">
-        <div className="absolute -top-24 -right-16 w-72 h-72 rounded-full bg-amber-200/40 blur-3xl pointer-events-none" />
-        <div className="absolute top-36 -left-24 w-64 h-64 rounded-full bg-stone-300/40 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-[-120px] left-1/2 -translate-x-1/2 w-[560px] h-[280px] rounded-full bg-white/40 blur-3xl pointer-events-none" />
+    <div className="bg-[#FAF8F5] overflow-x-hidden animate-in fade-in duration-300">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-12 lg:py-16">
+        <div className="grid gap-7 lg:grid-cols-[1.05fr_450px] items-stretch">
+          <AuthBrandPanel
+            headlineLine1="Join Luxe Moon"
+            headlineLine2="Haircare Nepal."
+            description="Create your Luxe Moon account for effortless reorders, saved Nepal delivery addresses, and direct Cash on Delivery or QR checkout."
+            imageSrc="/products/serum.jpg"
+            imageAlt="Luxe Moon Nano Botox Soft and Silky Hair Serum"
+            imageCaption="3-Step Biotin + Keratin Care System"
+            highlights={[
+              'Faster checkout with saved Valley & outside-Valley addresses',
+              'Real-time order tracking & saved routine wishlist',
+            ]}
+          />
 
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-20">
-          <div className="grid gap-6 lg:grid-cols-[1fr_460px] items-stretch">
-            <section className="hidden lg:flex rounded-3xl border border-stone-200/80 bg-white/65 backdrop-blur-sm p-10 xl:p-12 shadow-sm flex-col justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.24em] text-amber-700">Luxe Moon</p>
-                <h1 className="mt-3 text-4xl xl:text-5xl font-serif text-stone-900 leading-tight">
-                  Join the
-                  <br />
-                  LuxeMoon Circle.
-                </h1>
-                <p className="mt-5 text-stone-600 max-w-md">
-                  Create your account for faster checkout, order updates, and a seamless premium shopping flow.
+          <section className="flex items-center justify-center">
+            <div className="max-w-md w-full bg-white rounded-[28px] shadow-[var(--lm-shadow-soft)] p-7 sm:p-9 border border-stone-200/85">
+              <div className="mb-7 text-center">
+                <Link href="/" className="inline-flex flex-col items-center group">
+                  <span className="font-serif text-2xl tracking-wide text-[#2E1F15] group-hover:text-[#A8611E] transition-colors">
+                    LUXE MOON NEPAL
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#A8611E] mt-0.5">
+                    Rooted in Korea
+                  </span>
+                </Link>
+                <h2 className="mt-4 text-2xl font-serif font-medium text-[#2E1F15]">Create Account</h2>
+                <p className="mt-1 text-sm text-[#5C3A21]/75">
+                  Save your delivery profile, wishlist, and order history.
                 </p>
               </div>
-              <div className="grid grid-cols-1 gap-3">
-                <div className="rounded-2xl bg-stone-900 text-stone-100 px-4 py-3 text-sm">One-click reorder and tracking</div>
-                <div className="rounded-2xl bg-white border border-stone-200 px-4 py-3 text-sm text-stone-700">Saved profile details for quick checkout</div>
-              </div>
-            </section>
-
-            <section className="flex items-center justify-center">
-              <div className="max-w-md w-full bg-white/90 backdrop-blur-sm rounded-3xl shadow-lg p-8 border border-stone-200/80">
-                <div className="mb-7 text-center">
-                  <Link href="/" className="inline-block">
-                    <span className="font-serif text-2xl tracking-wide text-stone-900">LUXE MOON</span>
-                  </Link>
-                  <h2 className="mt-4 text-2xl font-semibold text-stone-900">Create Account</h2>
-                  <p className="mt-1 text-sm text-stone-500">Premium access, faster checkout, and order tracking.</p>
-                </div>
 
                 {error && <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
                 {success && <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{success}</div>}
@@ -136,19 +134,18 @@ export default function SignupPage() {
                     <input className="w-full bg-transparent text-sm outline-none" type={showConfirmPassword ? 'text' : 'password'} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
                   </Field>
 
-                  <button type="submit" disabled={loading} className="w-full rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:opacity-60 flex items-center justify-center gap-2">
+                  <button type="submit" disabled={loading} className="w-full rounded-full bg-[#2E1F15] px-4 py-3.5 text-sm font-semibold text-[#FDFCFB] transition hover:bg-[#4A3222] disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm active:scale-[0.98]">
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                     Sign up <ArrowRight className="h-4 w-4" />
                   </button>
 
-                  <p className="text-center text-sm text-stone-600">
+                  <p className="text-center text-sm text-[#5C3A21]/80">
                     Already have an account?{' '}
-                    <Link href="/login" className="font-semibold text-stone-900 hover:text-amber-700">Login</Link>
+                    <Link href="/login" className="font-semibold text-[#2E1F15] hover:text-[#A8611E]">Login</Link>
                   </p>
                 </form>
               </div>
             </section>
-          </div>
         </div>
       </div>
     </div>
@@ -168,8 +165,8 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-stone-700">{label}</span>
-      <div className="w-full px-4 py-3 rounded-lg border border-gray-200 focus-within:ring-2 focus-within:ring-amber-400 flex items-center gap-3">
+      <span className="mb-1.5 block text-sm font-medium text-[#2E1F15]">{label}</span>
+      <div className="w-full px-4 py-3 rounded-xl border border-stone-200/90 bg-white focus-within:border-[#C68A3C] focus-within:ring-2 focus-within:ring-[#C68A3C]/25 flex items-center gap-3">
         {icon}
         {children}
         {right}

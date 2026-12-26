@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Loader2, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
+import { Eye, EyeOff, Loader2, LockKeyhole, Mail, ShieldCheck, ArrowLeft } from 'lucide-react';
 
 type LoginFeedback = {
   tone: 'error' | 'warning' | 'success';
@@ -39,6 +40,7 @@ function getLoginFeedback(status: number, error?: string): LoginFeedback {
 export default function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState<LoginFeedback | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -93,63 +95,64 @@ export default function AdminLogin() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top_left,_rgba(244,114,182,0.18),_transparent_30%),radial-gradient(circle_at_bottom_right,_rgba(251,191,36,0.18),_transparent_28%),linear-gradient(160deg,#120f0c_0%,#1d1712_48%,#0c0a09_100%)] px-3 py-4 text-stone-100 sm:px-4 sm:py-10">
-      <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:36px_36px] opacity-20" />
-      <div className="relative mx-auto flex min-h-[calc(100vh-2rem)] w-full max-w-6xl items-center justify-center sm:min-h-[calc(100vh-5rem)]">
-        <div className="grid w-full overflow-hidden rounded-[28px] border border-white/10 bg-white/8 shadow-[0_32px_90px_rgba(0,0,0,0.4)] backdrop-blur-xl lg:grid-cols-[1.05fr_0.95fr] sm:rounded-[32px]">
-          <section className="hidden flex-col justify-between bg-[linear-gradient(180deg,rgba(255,255,255,0.12),rgba(255,255,255,0.02))] p-10 lg:flex">
+    <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top_right,_rgba(198,138,60,0.16),_transparent_36%),linear-gradient(160deg,#1B120C_0%,#2E1F15_52%,#140D09_100%)] px-3 py-6 text-stone-100 sm:px-6 sm:py-10">
+      <div className="relative mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-5xl items-center justify-center sm:min-h-[calc(100vh-5rem)]">
+        <div className="grid w-full overflow-hidden rounded-[26px] border border-[#C68A3C]/20 bg-[#241810]/70 shadow-[0_32px_90px_rgba(0,0,0,0.45)] lg:grid-cols-[1.02fr_0.98fr] sm:rounded-[30px]">
+          <section className="hidden flex-col justify-between bg-[linear-gradient(180deg,rgba(198,138,60,0.08),rgba(0,0,0,0.18))] p-10 lg:flex border-r border-white/10">
             <div className="space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] text-stone-200">
-                <ShieldCheck className="h-4 w-4" />
-                Luxe Moon Console
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#C68A3C]/35 bg-[#C68A3C]/10 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.26em] text-[#E6AD6E]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Luxe Moon Nepal • Admin Portal
               </div>
-              <div className="space-y-4">
-                <p className="font-serif text-5xl leading-tight text-white">
-                  Secure access for orders, products, and brand controls.
+              <div className="space-y-3.5">
+                <p className="font-serif text-4xl xl:text-[42px] leading-[1.14] text-[#FDFCFB]">
+                  Store Operations &amp; Catalog Management.
                 </p>
-                <p className="max-w-md text-sm leading-7 text-stone-300">
-                  Review activity, manage catalog updates, and keep storefront operations moving from one protected workspace.
+                <p className="max-w-md text-sm leading-7 text-stone-300/90">
+                  Authorized workspace for managing orders, inventory, pricing, promotions, and storefront content across Nepal.
                 </p>
               </div>
             </div>
 
-            <div className="grid gap-4">
-              <div className="rounded-3xl border border-white/10 bg-black/20 p-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-stone-400">Operational Focus</p>
-                <p className="mt-3 text-lg text-white">Faster catalog edits, controlled access, and cleaner recovery when login issues occur.</p>
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-white/10 bg-black/25 p-5 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#E6AD6E]">
+                  Command Center
+                </p>
+                <p className="text-sm leading-relaxed text-stone-200/90">
+                  Process COD &amp; QR orders, adjust stock levels, curate homepage banners and community reels, and keep customer records organized.
+                </p>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="rounded-3xl border border-white/10 bg-white/6 p-5">
-                  <p className="text-3xl font-semibold text-white">24h</p>
-                  <p className="mt-2 text-sm text-stone-300">Secure admin session duration</p>
-                </div>
-                <div className="rounded-3xl border border-white/10 bg-white/6 p-5">
-                  <p className="text-3xl font-semibold text-white">1 min</p>
-                  <p className="mt-2 text-sm text-stone-300">Cooldown after repeated failures</p>
-                </div>
-              </div>
+              <Link
+                href="/"
+                className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-300 hover:text-[#E6AD6E] transition-colors pt-1"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Return to Storefront
+              </Link>
             </div>
           </section>
 
-          <section className="bg-[#f7f1e8] p-5 sm:p-10">
+          <section className="bg-[#FAF8F5] p-6 sm:p-10">
             <div className="mx-auto flex h-full w-full max-w-md flex-col justify-center">
-              <div className="mb-8">
-                <div className="mb-5 rounded-[28px] bg-stone-950 px-5 py-5 text-stone-100 shadow-[0_18px_40px_rgba(0,0,0,0.16)] lg:hidden">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.25em] text-stone-200">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Luxe Moon Console
-                  </div>
-                  <p className="mt-4 font-serif text-2xl leading-tight text-white">
-                    Protected admin access built for fast order and catalog control.
-                  </p>
-                  <p className="mt-3 text-sm leading-6 text-stone-300">
-                    Sign in to manage storefront operations, product updates, and customer activity from one place.
-                  </p>
+              <div className="mb-7">
+                <div className="mb-5 flex items-center justify-between lg:hidden">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-[#C68A3C]/30 bg-[#FBF7F1] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-[#8A4D16]">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#C68A3C]" />
+                    Luxe Moon Admin
+                  </span>
+                  <Link href="/" className="text-xs font-semibold text-[#5C3A21] hover:text-[#A8611E]">
+                    Storefront
+                  </Link>
                 </div>
-                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-stone-500">Admin Access</p>
-                <h1 className="mt-3 font-serif text-3xl text-stone-950 sm:text-4xl">Sign in to continue</h1>
-                <p className="mt-3 text-sm leading-6 text-stone-600 sm:text-[15px]">
-                  Use the configured admin credentials to access orders, products, settings, and customer operations.
+                <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#A8611E]">
+                  Authorized Access
+                </p>
+                <h1 className="mt-2 font-serif text-3xl text-[#2E1F15] sm:text-[34px]">
+                  Admin Sign In
+                </h1>
+                <p className="mt-2 text-sm leading-6 text-[#5C3A21]/80">
+                  Sign in with your administrator credentials to open the Luxe Moon Nepal dashboard.
                 </p>
               </div>
 
@@ -161,11 +164,11 @@ export default function AdminLogin() {
 
               <form onSubmit={handleLogin} className="space-y-4">
                 <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-stone-700">Admin email</span>
-                  <div className="flex items-center gap-3 rounded-2xl border border-stone-300 bg-white px-4 py-3 shadow-sm transition focus-within:border-stone-950">
+                  <span className="mb-1.5 block text-sm font-medium text-[#2E1F15]">Admin email</span>
+                  <div className="flex items-center gap-3 rounded-xl border border-stone-200/90 bg-white px-4 py-3 shadow-xs transition focus-within:border-[#C68A3C] focus-within:ring-2 focus-within:ring-[#C68A3C]/30">
                     <Mail className="h-4 w-4 text-stone-400" />
                     <input
-                      className="w-full bg-transparent text-sm text-stone-950 outline-none placeholder:text-stone-400"
+                      className="w-full bg-transparent text-sm text-[#2E1F15] outline-none placeholder:text-stone-400"
                       placeholder="admin@example.com"
                       type="email"
                       autoComplete="username"
@@ -177,25 +180,33 @@ export default function AdminLogin() {
                 </label>
 
                 <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-stone-700">Password</span>
-                  <div className="flex items-center gap-3 rounded-2xl border border-stone-300 bg-white px-4 py-3 shadow-sm transition focus-within:border-stone-950">
+                  <span className="mb-1.5 block text-sm font-medium text-[#2E1F15]">Password</span>
+                  <div className="flex items-center gap-3 rounded-xl border border-stone-200/90 bg-white px-4 py-3 shadow-xs transition focus-within:border-[#C68A3C] focus-within:ring-2 focus-within:ring-[#C68A3C]/30">
                     <LockKeyhole className="h-4 w-4 text-stone-400" />
                     <input
-                      className="w-full bg-transparent text-sm text-stone-950 outline-none placeholder:text-stone-400"
+                      className="w-full bg-transparent text-sm text-[#2E1F15] outline-none placeholder:text-stone-400"
                       placeholder="Enter your password"
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       autoComplete="current-password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="text-stone-400 hover:text-[#2E1F15] transition-colors"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
                 </label>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-950 px-4 py-3 text-sm font-semibold uppercase tracking-[0.2em] text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-[#2E1F15] px-4 py-3.5 text-sm font-semibold uppercase tracking-[0.18em] text-[#FDFCFB] transition hover:bg-[#4A3222] disabled:cursor-not-allowed disabled:opacity-60 shadow-sm active:scale-[0.98]"
                 >
                   {loading ? (
                     <>
