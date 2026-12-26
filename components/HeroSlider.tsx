@@ -185,6 +185,7 @@ export const HeroSlider = ({
                     priority={false}
                     loading={isFirst ? 'eager' : 'lazy'}
                     sizes="100vw"
+                    fetchPriority={isFirst ? 'high' : 'auto'}
                     className={`object-cover ${posClass} md:hidden`}
                   />
                   <Image

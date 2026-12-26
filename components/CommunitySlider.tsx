@@ -170,10 +170,10 @@ export function CommunityShowcaseCard({
   return (
     <article
       onClick={onActivate}
-      className={`group relative flex flex-col w-[244px] sm:w-[272px] lg:w-[292px] rounded-[20px] overflow-hidden select-none cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] opacity-100 ${
+      className={`group relative flex flex-col w-[252px] sm:w-[288px] lg:w-[320px] rounded-[20px] overflow-hidden select-none cursor-pointer origin-center transition-all duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] opacity-100 ${
         isActive
-          ? '-translate-y-1.5 z-20 ring-2 ring-[#C68A3C]/85 shadow-[0_22px_50px_-16px_rgba(46,31,21,0.34)] bg-[#F8F1EA]'
-          : 'translate-y-0.5 z-10 ring-1 ring-stone-200/85 shadow-sm hover:-translate-y-0.5 bg-[#FBF7F1]'
+          ? 'scale-100 z-20 ring-2 ring-[#C68A3C]/90 shadow-[0_24px_56px_-18px_rgba(46,31,21,0.36)] bg-[#F8F1EA]'
+          : 'scale-[0.86] sm:scale-[0.88] hover:scale-[0.90] z-10 ring-1 ring-stone-200/85 shadow-sm bg-[#FBF7F1]'
       }`}
     >
       {/* Fixed 9:16 Portrait Media Container — consistent height, zero bottom clipping */}
@@ -185,8 +185,8 @@ export function CommunityShowcaseCard({
           src={isVideo ? fallbackImage : optimizeImage(review.mediaUrl || fallbackImage)}
           alt={review.title || review.caption || review.product?.name || 'Luxe Moon Community'}
           fill
-          quality={85}
-          sizes="(max-width: 640px) 248px, 292px"
+          quality={isActive ? 85 : 75}
+          sizes="(max-width: 640px) 252px, 320px"
           onError={() => setPosterError(true)}
           className={`object-cover object-center transition-transform duration-500 ${
             !isVideo && isActive ? 'group-hover:scale-105' : ''
@@ -210,6 +210,11 @@ export function CommunityShowcaseCard({
                 src={shouldAttachVideoSrc ? review.mediaUrl : undefined}
                 poster={fallbackImage}
                 onError={() => setMediaError(true)}
+                onCanPlay={() => {
+                  if (shouldPlay && videoRef.current?.paused) {
+                    videoRef.current.play().catch(() => {});
+                  }
+                }}
                 className="relative z-10 w-full h-full object-cover"
                 preload={isActive ? 'metadata' : 'none'}
                 loop
@@ -652,7 +657,7 @@ export function CommunitySlider({
           onMouseMove={handleMouseMove}
           onMouseUp={endMouseDrag}
           onMouseLeave={endMouseDrag}
-          className={`flex items-center py-6 sm:py-8 px-[max(24px,calc(50%-122px))] sm:px-[max(40px,calc(50%-136px))] lg:px-[max(48px,calc(50%-146px))] gap-3 sm:gap-5 no-scrollbar w-full overflow-x-auto relative z-10 snap-x snap-mandatory ${
+          className={`flex items-center py-5 sm:py-7 px-[max(24px,calc(50%-126px))] sm:px-[max(40px,calc(50%-144px))] lg:px-[max(48px,calc(50%-160px))] gap-0.5 sm:gap-2 no-scrollbar w-full overflow-x-auto relative z-10 snap-x snap-mandatory ${
             isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
           }`}
           style={{ scrollBehavior: prefersReducedMotion ? 'auto' : 'smooth' }}

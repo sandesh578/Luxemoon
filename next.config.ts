@@ -147,6 +147,10 @@ const nextConfig: NextConfig = {
       headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
     },
     {
+      source: '/api/settings',
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=30, stale-while-revalidate=120' }],
+    },
+    {
       source: '/admin/:path*',
       headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
     },
