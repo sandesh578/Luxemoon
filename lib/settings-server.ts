@@ -138,7 +138,7 @@ function toDateOrNull(value: Date | string | null | undefined): Date | null {
 const _getCachedSiteConfig = unstable_cache(
   async () => _getSiteConfigReadOnly(),
   ["site-config"],
-  { revalidate: 300, tags: ["config"] }
+  { revalidate: 15, tags: ["config"] }
 );
 
 export const getSiteConfig = cache(async (): Promise<SiteConfig> => {
@@ -208,7 +208,7 @@ async function _getPublicLayoutConfigReadOnly() {
 const _getCachedPublicLayoutConfig = unstable_cache(
   async () => _getPublicLayoutConfigReadOnly(),
   ["public-layout-config-v1"],
-  { revalidate: 300, tags: ["config"] }
+  { revalidate: 15, tags: ["config"] }
 );
 
 export const getPublicLayoutConfig = cache(async () => {
@@ -294,7 +294,7 @@ async function _getHomepageNotice() {
 const _getCachedHomepageNotice = unstable_cache(
   async () => _getHomepageNotice(),
   ["homepage-notice"],
-  { revalidate: 300, tags: ["homepage"] }
+  { revalidate: 15, tags: ["homepage"] }
 );
 
 export const getHomepageNotice = cache(async () => _getCachedHomepageNotice());

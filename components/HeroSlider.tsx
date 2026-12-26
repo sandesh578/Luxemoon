@@ -257,7 +257,11 @@ export const HeroSlider = ({
                     className={`font-serif text-3xl sm:text-5xl lg:text-[54px] font-medium leading-[1.08] tracking-tight ${
                       slideLight ? 'text-[#2E1F15]' : 'text-white'
                     }`}
-                    style={slideLight ? undefined : { textShadow: '0 2px 18px rgba(0,0,0,0.45)' }}
+                    style={
+                      slideLight
+                        ? undefined
+                        : { textShadow: '0 2px 18px rgba(0,0,0,0.52), 0 1px 3px rgba(0,0,0,0.35)' }
+                    }
                   >
                     {slide.title}
                   </HeadingTag>
@@ -267,7 +271,11 @@ export const HeroSlider = ({
                       className={`text-sm sm:text-base lg:text-lg font-light leading-relaxed line-clamp-2 sm:line-clamp-3 ${
                         slideLight ? 'text-[#4A3222]' : 'text-stone-100/95'
                       }`}
-                      style={slideLight ? undefined : { textShadow: '0 1px 10px rgba(0,0,0,0.4)' }}
+                      style={
+                        slideLight
+                          ? undefined
+                          : { textShadow: '0 1px 12px rgba(0,0,0,0.52), 0 1px 2px rgba(0,0,0,0.35)' }
+                      }
                     >
                       {slide.subtitle}
                     </p>

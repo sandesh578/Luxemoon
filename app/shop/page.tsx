@@ -10,7 +10,7 @@ import {
 } from '@/lib/storefront-products';
 import { ShopClient } from './ShopClient';
 
-export const revalidate = 120;
+export const dynamic = 'force-dynamic';
 
 const PAGE_SIZE = 24;
 
@@ -64,7 +64,7 @@ const getCachedDefaultShopPage = unstable_cache(
     } as const;
   },
   ['shop-page-default-v3'],
-  { tags: ['products', 'categories', 'config'], revalidate: 120 }
+  { tags: ['products', 'categories', 'config'], revalidate: 15 }
 );
 
 export default async function ShopPage() {

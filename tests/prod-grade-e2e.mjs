@@ -49,7 +49,8 @@ async function run() {
     assert.equal(homeRes.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(homeRes.headers.get('x-frame-options'), 'DENY');
     assert.equal(homeRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
-    assert.ok((homeRes.headers.get('cache-control') || '').includes('s-maxage=60'), 'Home missing CDN s-maxage');
+    const homeCacheControl = homeRes.headers.get('cache-control') || '';
+    assert.ok(homeCacheControl.includes('public') && homeCacheControl.includes('s-maxage='), 'Home missing CDN s-maxage');
 
     const sitemapRes = await fetch(`${BASE_URL}/sitemap.xml`);
     assert.equal(sitemapRes.status, 200);

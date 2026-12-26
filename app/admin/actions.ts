@@ -21,6 +21,7 @@ import { normalizeNepalPhone, isValidNepalMobile } from '@/lib/nepal-validation'
 import { calculateDiscountedPrice } from '@/lib/settings';
 import { sanitizeWhatsAppTemplatesInput } from '@/lib/whatsapp';
 import { sanitizeExternalHref } from '@/lib/security';
+import { sanitizeAdminHtml } from '@/lib/sanitize-admin-html';
 import { extractCloudinaryPublicId, sanitizePlainText } from '@/lib/upload-config';
 import { deleteCloudinaryAssetIfUnused } from '@/lib/media-cleanup';
 import {
@@ -1944,6 +1945,10 @@ export async function updateHomepageContent(
             };
           })
       : [];
+    const sanitizedHeritageBody =
+      data.heritageBody !== undefined && data.heritageBody !== null
+        ? sanitizeAdminHtml(String(data.heritageBody))
+        : undefined;
     const cleanCommunityTitle =
       data.communityTitle !== undefined
         ? sanitizePlainText(data.communityTitle, 120) || 'Real People. Real Routines. Real Results.'
@@ -1966,7 +1971,7 @@ export async function updateHomepageContent(
         noticeBarStill: Boolean(data.noticeBarStill),
         heritageSubtitle: data.heritageSubtitle !== undefined ? data.heritageSubtitle : undefined,
         heritageTitle: data.heritageTitle !== undefined ? data.heritageTitle : undefined,
-        heritageBody: data.heritageBody !== undefined ? data.heritageBody : undefined,
+        ...(sanitizedHeritageBody !== undefined ? { heritageBody: sanitizedHeritageBody } : {}),
         ...(cleanCommunityTitle !== undefined ? { communityTitle: cleanCommunityTitle } : {}),
         ...(cleanCommunitySubtitle !== undefined ? { communitySubtitle: cleanCommunitySubtitle } : {}),
         communityReviews: sanitizedCommunityReviews,
@@ -1983,7 +1988,7 @@ export async function updateHomepageContent(
         noticeBarStill: Boolean(data.noticeBarStill),
         heritageSubtitle: data.heritageSubtitle || 'OUR HERITAGE',
         heritageTitle: data.heritageTitle || 'Honoring the Art of Korean Cosmetics.',
-        heritageBody: data.heritageBody || '',
+        heritageBody: sanitizedHeritageBody || '',
         communityTitle: cleanCommunityTitle || 'Real People. Real Routines. Real Results.',
         communitySubtitle:
           cleanCommunitySubtitle || 'Discover how our community enjoys their favourite Luxe Moon products.',
@@ -2763,6 +2768,7 @@ function invalidateShoppableVideoCaches() {
   invalidateSiteConfig();
   revalidateTag('shoppable-videos');
   revalidateTag('homepage-content');
+  revalidatePath('/', 'layout');
   revalidatePath('/');
   revalidatePath('/admin/videos');
 }

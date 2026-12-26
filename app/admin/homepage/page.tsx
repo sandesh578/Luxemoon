@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import NextImage from 'next/image';
@@ -41,6 +42,7 @@ interface CommunityReview {
 }
 
 export default function HomepageManager() {
+    const router = useRouter();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
 
@@ -57,11 +59,7 @@ export default function HomepageManager() {
         subtitle: 'Discover how our community enjoys their favourite Luxe Moon products.',
     });
 
-    useEffect(() => {
-        fetchContent();
-    }, []);
-
-    const fetchContent = async () => {
+    const fetchContent = useCallback(async () => {
         try {
             const data = await getHomepageContent();
             if (data) {
@@ -93,38 +91,48 @@ export default function HomepageManager() {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        fetchContent();
+    }, [fetchContent]);
 
     const handleSave = async () => {
         setSaving(true);
-        const res = await updateHomepageContent({
-            heroSlides,
-            heroAutoplayMs,
-            sectionsConfig: sectionsConfig.map((s, idx) => ({ ...s, sortOrder: idx })),
-            banners,
-            promotionalImages,
-            noticeBarText: noticeBar.text,
-            noticeBarEnabled: noticeBar.enabled,
-            noticeBarStill: noticeBar.still,
-            heritageSubtitle: heritage.subtitle,
-            heritageTitle: heritage.title,
-            heritageBody: heritage.body,
-            communityTitle: communityHeading.title,
-            communitySubtitle: communityHeading.subtitle,
-            communityReviews,
-        });
-        if (res.success) {
-            toast.success('Homepage updated!');
-        } else {
-            toast.error(res.error || 'Failed to update');
+        try {
+            const res = await updateHomepageContent({
+                heroSlides,
+                heroAutoplayMs,
+                sectionsConfig: sectionsConfig.map((s, idx) => ({ ...s, sortOrder: idx })),
+                banners,
+                promotionalImages,
+                noticeBarText: noticeBar.text,
+                noticeBarEnabled: noticeBar.enabled,
+                noticeBarStill: noticeBar.still,
+                heritageSubtitle: heritage.subtitle,
+                heritageTitle: heritage.title,
+                heritageBody: heritage.body,
+                communityTitle: communityHeading.title,
+                communitySubtitle: communityHeading.subtitle,
+                communityReviews,
+            });
+            if (res.success) {
+                await fetchContent();
+                router.refresh();
+                fetch('/', { cache: 'reload' }).catch(() => {});
+                toast.success('Homepage updated! Storefront changes propagate within ~10–15 seconds.');
+            } else {
+                toast.error(res.error || 'Failed to update');
+            }
+        } finally {
+            setSaving(false);
         }
-        setSaving(false);
     };
 
-    // Hero Slide Helpers
+    // Hero Slide Helpers (functional updates avoid stale closures across concurrent uploads)
     const addHero = () =>
-        setHeroSlides([
-            ...heroSlides,
+        setHeroSlides((prev) => [
+            ...prev,
             {
                 image: '',
                 mobileImage: '',
@@ -148,41 +156,37 @@ export default function HomepageManager() {
                 endsAt: null,
             },
         ]);
-    const removeHero = (i: number) => setHeroSlides(heroSlides.filter((_, idx) => idx !== i));
-    const updateHero = (i: number, fields: Partial<HeroSlide>) => {
-        const next = [...heroSlides];
-        next[i] = { ...next[i], ...fields };
-        setHeroSlides(next);
-    };
-    const moveHero = (i: number, dir: 'up' | 'down') => {
-        const next = [...heroSlides];
-        const target = dir === 'up' ? i - 1 : i + 1;
-        if (target < 0 || target >= next.length) return;
-        [next[i], next[target]] = [next[target], next[i]];
-        setHeroSlides(next);
-    };
+    const removeHero = (i: number) =>
+        setHeroSlides((prev) => prev.filter((_, idx) => idx !== i));
+    const updateHero = (i: number, fields: Partial<HeroSlide>) =>
+        setHeroSlides((prev) => prev.map((slide, idx) => (idx === i ? { ...slide, ...fields } : slide)));
+    const moveHero = (i: number, dir: 'up' | 'down') =>
+        setHeroSlides((prev) => {
+            const target = dir === 'up' ? i - 1 : i + 1;
+            if (target < 0 || target >= prev.length) return prev;
+            const next = [...prev];
+            [next[i], next[target]] = [next[target], next[i]];
+            return next;
+        });
 
-    const moveSection = (i: number, dir: 'up' | 'down') => {
-        const target = dir === 'up' ? i - 1 : i + 1;
-        if (target < 0 || target >= sectionsConfig.length) return;
-        const next = [...sectionsConfig];
-        [next[i], next[target]] = [next[target], next[i]];
-        setSectionsConfig(next.map((s, idx) => ({ ...s, sortOrder: idx })));
-    };
-    const updateSection = (i: number, fields: Partial<HomepageSectionConfig>) => {
-        const next = [...sectionsConfig];
-        next[i] = { ...next[i], ...fields };
-        setSectionsConfig(next);
-    };
+    const moveSection = (i: number, dir: 'up' | 'down') =>
+        setSectionsConfig((prev) => {
+            const target = dir === 'up' ? i - 1 : i + 1;
+            if (target < 0 || target >= prev.length) return prev;
+            const next = [...prev];
+            [next[i], next[target]] = [next[target], next[i]];
+            return next.map((s, idx) => ({ ...s, sortOrder: idx }));
+        });
+    const updateSection = (i: number, fields: Partial<HomepageSectionConfig>) =>
+        setSectionsConfig((prev) => prev.map((sec, idx) => (idx === i ? { ...sec, ...fields } : sec)));
 
     // Banner Helpers
-    const addBanner = () => setBanners([...banners, { image: '', link: '', title: '' }]);
-    const removeBanner = (i: number) => setBanners(banners.filter((_, idx) => idx !== i));
-    const updateBanner = (i: number, fields: Partial<Banner>) => {
-        const next = [...banners];
-        next[i] = { ...next[i], ...fields };
-        setBanners(next);
-    };
+    const addBanner = () =>
+        setBanners((prev) => [...prev, { image: '', link: '', title: '' }]);
+    const removeBanner = (i: number) =>
+        setBanners((prev) => prev.filter((_, idx) => idx !== i));
+    const updateBanner = (i: number, fields: Partial<Banner>) =>
+        setBanners((prev) => prev.map((banner, idx) => (idx === i ? { ...banner, ...fields } : banner)));
 
     if (loading) return <div className="p-10 text-center"><Loader2 className="animate-spin inline-block mr-2" /> Loading...</div>;
 
@@ -193,14 +197,23 @@ export default function HomepageManager() {
                     <h1 className="text-3xl font-serif font-bold text-stone-900">Homepage Content</h1>
                     <p className="text-stone-500">Manage hero slides, banners, and promotional notice bar.</p>
                 </div>
-                <button
-                    onClick={handleSave}
-                    disabled={saving}
-                    className="bg-stone-900 text-white px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-stone-800 disabled:opacity-50 transition-all sticky top-8 z-10 shadow-lg"
-                >
-                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    Save All Changes
-                </button>
+                <div className="flex items-center gap-3 sticky top-8 z-10">
+                    <Link
+                        href="/"
+                        target="_blank"
+                        className="bg-white text-stone-700 border border-stone-200 px-4 py-2.5 rounded-xl text-sm font-bold hover:border-stone-400 transition-colors"
+                    >
+                        View Storefront
+                    </Link>
+                    <button
+                        onClick={handleSave}
+                        disabled={saving}
+                        className="bg-stone-900 text-white px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-stone-800 disabled:opacity-50 transition-all shadow-lg"
+                    >
+                        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                        Save All Changes
+                    </button>
+                </div>
             </div>
 
             {/* Notice Bar */}
@@ -681,7 +694,7 @@ export default function HomepageManager() {
                     </div>
                     <button
                         type="button"
-                        onClick={() => setCommunityReviews([...communityReviews, { mediaUrl: '', mediaType: 'video', productId: '', caption: '' }])}
+                        onClick={() => setCommunityReviews((prev) => [...prev, { mediaUrl: '', mediaType: 'video', productId: '', caption: '' }])}
                         className="text-amber-700 font-bold text-sm bg-amber-50 px-3 py-1.5 rounded-lg hover:bg-amber-100 transition-colors"
                     >
                         + Add Video / Card
@@ -712,15 +725,16 @@ export default function HomepageManager() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {communityReviews.map((review, i) => (
                         <div key={i} className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm relative group">
-                            <button onClick={() => setCommunityReviews(communityReviews.filter((_, idx) => idx !== i))} className="absolute top-4 right-4 text-stone-400 hover:text-red-500 z-10">
+                            <button type="button" onClick={() => setCommunityReviews((prev) => prev.filter((_, idx) => idx !== i))} className="absolute top-4 right-4 text-stone-400 hover:text-red-500 z-10">
                                 <X className="w-4 h-4" />
                             </button>
-                            <button onClick={() => {
-                                const next = [...communityReviews];
-                                if (i > 0) {
+                            <button type="button" onClick={() => {
+                                setCommunityReviews((prev) => {
+                                    if (i <= 0 || i >= prev.length) return prev;
+                                    const next = [...prev];
                                     [next[i], next[i - 1]] = [next[i - 1], next[i]];
-                                    setCommunityReviews(next);
-                                }
+                                    return next;
+                                });
                             }} className="absolute top-4 right-10 text-stone-400 hover:text-stone-900 z-10">
                                 <MoveUp className="w-4 h-4" />
                             </button>
@@ -729,16 +743,12 @@ export default function HomepageManager() {
                                 <div className="flex gap-4 mb-2">
                                     <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-stone-700">
                                         <input type="radio" checked={review.mediaType === 'video'} onChange={() => {
-                                            const next = [...communityReviews];
-                                            next[i].mediaType = 'video';
-                                            setCommunityReviews(next);
+                                            setCommunityReviews((prev) => prev.map((item, idx) => (idx === i ? { ...item, mediaType: 'video' } : item)));
                                         }} className="text-amber-600" /> Video
                                     </label>
                                     <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-stone-700">
                                         <input type="radio" checked={review.mediaType === 'image'} onChange={() => {
-                                            const next = [...communityReviews];
-                                            next[i].mediaType = 'image';
-                                            setCommunityReviews(next);
+                                            setCommunityReviews((prev) => prev.map((item, idx) => (idx === i ? { ...item, mediaType: 'image' } : item)));
                                         }} className="text-amber-600" /> Image
                                     </label>
                                 </div>
@@ -747,18 +757,14 @@ export default function HomepageManager() {
                                     <VideoUpload
                                         videoUrl={review.mediaUrl || ''}
                                         onChange={(url) => {
-                                            const next = [...communityReviews];
-                                            next[i].mediaUrl = url || '';
-                                            setCommunityReviews(next);
+                                            setCommunityReviews((prev) => prev.map((item, idx) => (idx === i ? { ...item, mediaUrl: url || '' } : item)));
                                         }}
                                     />
                                 ) : (
                                     <ImageUpload
                                         images={review.mediaUrl ? [review.mediaUrl] : []}
                                         onChange={urls => {
-                                            const next = [...communityReviews];
-                                            next[i].mediaUrl = urls[0] || '';
-                                            setCommunityReviews(next);
+                                            setCommunityReviews((prev) => prev.map((item, idx) => (idx === i ? { ...item, mediaUrl: urls[0] || '' } : item)));
                                         }}
                                         maxImages={1}
                                     />
@@ -775,9 +781,8 @@ export default function HomepageManager() {
                                         className="w-full p-2 border border-stone-200 rounded-lg text-sm"
                                         value={review.caption || ''}
                                         onChange={(e) => {
-                                            const next = [...communityReviews];
-                                            next[i].caption = e.target.value;
-                                            setCommunityReviews(next);
+                                            const val = e.target.value;
+                                            setCommunityReviews((prev) => prev.map((item, idx) => (idx === i ? { ...item, caption: val } : item)));
                                         }}
                                     />
                                 </div>
@@ -788,9 +793,7 @@ export default function HomepageManager() {
                                         mode="single"
                                         value={review.productId || ''}
                                         onSelect={(p) => {
-                                            const next = [...communityReviews];
-                                            next[i].productId = p.id;
-                                            setCommunityReviews(next);
+                                            setCommunityReviews((prev) => prev.map((item, idx) => (idx === i ? { ...item, productId: p.id } : item)));
                                         }}
                                         placeholder="Search product to link..."
                                     />

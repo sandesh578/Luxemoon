@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import dynamic from 'next/dynamic';
+import nextDynamic from 'next/dynamic';
 import { Suspense } from 'react';
 import { prisma } from '@/lib/prisma';
 import { ChevronRight, Star, ShieldCheck, Zap, ArrowRight, MessageCircle, Truck } from 'lucide-react';
@@ -20,12 +20,10 @@ import {
   type HomepageSectionConfig,
 } from '@/lib/homepage-sections';
 
-// ─── ISR: statically generate this page and revalidate every 5 minutes ───────
-// Removing the cookies() read (getLocaleServer) was the critical change —
-// that single call was what forced Next.js into fully dynamic SSR mode,
-// meaning every visitor triggered a cold DB round-trip. Locale switching
-// still works correctly client-side via Providers.tsx.
-export const revalidate = 300;
+// Multi-instance AWS Amplify deployments route admin saves and storefront reads
+// across separate server containers, so we render `/` on demand while keeping
+// per-request `unstable_cache` data cached briefly (15s) and invalidated via tags.
+export const dynamic = 'force-dynamic';
 import {
   serializeStorefrontProduct,
   storefrontProductSelect,
@@ -51,8 +49,8 @@ import { AnimateIn, StaggerContainer, StaggerItem } from '@/components/AnimateIn
 import { HeroSlider } from '@/components/HeroSlider';
 
 // CommunitySlider, QuickAddButton are truly below-the-fold/optional — keep dynamic.
-const CommunitySlider = dynamic(() => import('@/components/CommunitySlider').then((mod) => mod.CommunitySlider));
-const QuickAddButton = dynamic(() => import('@/components/QuickAddButton').then((mod) => mod.QuickAddButton));
+const CommunitySlider = nextDynamic(() => import('@/components/CommunitySlider').then((mod) => mod.CommunitySlider));
+const QuickAddButton = nextDynamic(() => import('@/components/QuickAddButton').then((mod) => mod.QuickAddButton));
 
 // ─── Default slide used when hero DB query fails or returns empty ─────────────
 const DEFAULT_HERO_SLIDE: HeroSlideConfig = {
@@ -86,7 +84,7 @@ const getCachedHeroSlides = unstable_cache(
     };
   },
   ['home-hero-slides-v2'],
-  { tags: ['homepage-content'], revalidate: 300 }
+  { tags: ['homepage-content'], revalidate: 15 }
 );
 
 async function getSafeHeroSlides() {
@@ -288,7 +286,7 @@ const getCachedHomepageData = unstable_cache(
     } as const;
   },
   ['home-page-data-v5'],
-  { tags: ['products', 'homepage-content', 'shoppable-videos', 'config'], revalidate: 300 }
+  { tags: ['products', 'homepage-content', 'shoppable-videos', 'config'], revalidate: 15 }
 );
 
 // ─── Skeleton: shown while HomeContent is streaming in ───────────────────────

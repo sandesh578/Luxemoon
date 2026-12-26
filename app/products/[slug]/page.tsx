@@ -10,7 +10,7 @@ import { logger } from '@/lib/logger';
 import { formatCurrency } from '@/lib/currency';
 import { getPublicLayoutConfig } from '@/lib/settings-server';
 
-export const revalidate = 300;
+export const revalidate = 30;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
@@ -88,7 +88,7 @@ const getProduct = (slug: string) => unstable_cache(
     };
   },
   ['product-detail', slug],
-  { tags: ['products', 'reviews', 'transformations'], revalidate: 300 }
+  { tags: ['products', 'reviews', 'transformations'], revalidate: 15 }
 )();
 
 const getUnavailableSuggestions = unstable_cache(
@@ -108,7 +108,7 @@ const getUnavailableSuggestions = unstable_cache(
     }));
   },
   ['unavailable-product-suggestions-list'],
-  { tags: ['products'], revalidate: 300 }
+  { tags: ['products'], revalidate: 30 }
 );
 
 const getRelatedProducts = (productId: string, categoryId: string | null) => unstable_cache(

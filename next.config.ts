@@ -109,37 +109,35 @@ const nextConfig: NextConfig = {
       ],
     },
     // ─── CDN Cache-Control for public storefront pages ─────────────────────────
-    // s-maxage=60       → CloudFront caches the rendered HTML for 60 s
-    // stale-while-revalidate=300 → serves stale while origin re-renders (ISR)
-    // This is the key fix for the 10–20 s load time: once CloudFront has a copy
-    // it serves it in <100 ms instead of hitting Lambda + Supabase every time.
+    // Short s-maxage keeps CloudFront edge hits fast while ensuring admin
+    // homepage, product, and settings edits propagate within 10–30 seconds.
     {
       source: '/',
-      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=300' }],
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=10, stale-while-revalidate=20' }],
     },
     {
       source: '/shop',
-      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=300' }],
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=15, stale-while-revalidate=30' }],
     },
     {
       source: '/about',
-      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=600' }],
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=30, stale-while-revalidate=60' }],
     },
     {
       source: '/contact',
-      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=600' }],
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=30, stale-while-revalidate=60' }],
     },
     {
       source: '/category/:slug*',
-      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=300' }],
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=15, stale-while-revalidate=30' }],
     },
     {
       source: '/products/:slug*',
-      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=300' }],
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=15, stale-while-revalidate=30' }],
     },
     {
       source: '/(delivery-policy|privacy|terms|refund-policy)',
-      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=3600, stale-while-revalidate=7200' }],
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=120' }],
     },
     // ─── Never cache private/dynamic routes at CDN ────────────────────────────
     {
