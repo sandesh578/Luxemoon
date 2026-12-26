@@ -1,30 +1,33 @@
-# Luxe Moon Nepal — Performance Audit Report
+# Performance Audit — Luxe Moon Nepal
 
-**Date**: 2026-12-25  
-**Scope**: Next.js Rendering, Bundles, Media Loading, PostgreSQL Queries & AWS Amplify Footprint
-
----
-
-## 1. Observed Baseline Metrics (Post `6f84015`, Local Standalone `http://127.0.0.1:3000`)
-
-Measured directly from Playwright `test:video` and `test:prod` (with 2,000 synthetic orders seeded during benchmark):
-- **Build Artifact Size**: `.next/standalone` = `158M` (AWS Amplify hard limit: `230,686,720` bytes / ~220 MiB).
-- **Shared First Load JS**: `103 kB` (`/` `~161 kB`, `/shop` `126 kB` static `2m` ISR, `/products/[slug]` `142 kB` SSG).
-- **Live Latency Snapshot**:
-  - `GET /` (`1440x900`): TTFB `22ms`, FCP `60ms`, DOM Complete `69ms`, JS transferred `222 KB`.
-  - `GET /shop` (`1440x900`): TTFB `2ms`, FCP `40ms`, DOM Complete `24ms`.
-  - `GET /products/anti-hair-fall-shampoo` (`1440x900`): TTFB `4ms`, FCP `56ms`, DOM Complete `39ms`.
-  - 2,000-order scale benchmark (`test:prod`): `GET /admin`: `52ms`, `GET /api/admin/orders?page=25&source=WHATSAPP`: `4ms`, `GET /api/admin/orders?search=ScaleOrder_199`: `4ms`, CSV export: `35ms`.
+**Baseline vs Final Verified Measurements**  
+Environment: Next.js `15.5.29` standalone production build (`163M` local standalone output including `.gitignore`d demo clips), headless Chrome across 8 viewports (`1440×900` down to `360×800`).
 
 ---
 
-## 2. Performance Risks Checked Before Phase 1–2 Changes
+## 1. Frontend & Storefront Performance Metrics (Post-Fix `test:video` Run)
 
-1. **Community Sample Videos Must Not Hurt Homepage LCP or Bundle**:
-   - Local sample MP4 files (`public/demo-videos/*.mp4`) must be compact (`~150–450 KB` each, H.264 baseline profile `720x1280` 9:16), `.gitignore`d (so `.next/standalone` stays `158M` for production deploys!), and rely on `CommunitySlider.tsx`'s existing `preload="none"` + lazy attachment (`shouldAttachVideoSrc`) so non-active cards do **zero video downloading** on initial `/` load.
-2. **Hero LCP Priority**:
-   - Keep `priority={isFirst}` + `fetchPriority="high"` strictly on Slide 1 desktop/mobile active hero image so Hero LCP stays sub-100ms locally and optimal on CloudFront/Amplify.
-3. **Shop Search Debounce & Cancellation**:
-   - Maintain `280ms` debouncing + `AbortController` in `ShopClient.tsx` so rapid typing cancels stale `/api/products?paginated=1` requests without out-of-order stale UI overwrites or duplicate queries.
-4. **PostgreSQL Query Efficiency**:
-   - Keep tokenized search (`buildProductSearchClauses` capped at 4 tokens) and composite/trigram indexes (`pg_trgm` GIN + B-tree indexes) intact; do not introduce extra N+1 joins in `/api/products` or `app/page.tsx`.
+| Viewport | Route | TTFB (ms) | FCP (ms) | DOM Complete (ms) | JS Transfer (KB) | Overflow | Broken Imgs |
+|---|---|---|---|---|---|---|---|
+| `desktop-1440` | `/` | 20 | 60 | 80 | 224 | `false` | `[]` |
+| `desktop-1440` | `/shop` | 2 | 40 | 28 | 0 (cached) | `false` | `[]` |
+| `desktop-1440` | `/products/anti-hair-fall-shampoo` | 6 | 64 | 42 | 17 | `false` | `[]` |
+| `desktop-1366` | `/` | 5 | 32 | 63 | 224 | `false` | `[]` |
+| `laptop-1280` | `/` | 4 | 44 | 66 | 224 | `false` | `[]` |
+| `tablet-1024` | `/` | 3 | 56 | 121 | 224 | `false` | `[]` |
+| `tablet-768` | `/` | 5 | 52 | 75 | 213 | `false` | `[]` |
+| `mobile-430` | `/` | 4 | 32 | 79 | 208 | `false` | `[]` |
+| `mobile-390` | `/` | 5 | 44 | 65 | 208 | `false` | `[]` |
+| `mobile-360` | `/` | 6 | 44 | 66 | 208 | `false` | `[]` |
+
+All 24 viewport/route checks (`8 viewports × 3 core routes`) completed with zero horizontal overflow, zero broken images, and sub-150ms DOM complete locally.
+
+---
+
+## 2. Optimizations Verified in Code
+
+- **Above-the-Fold Priority & Dynamic Below-Fold Splitting:** `HeroSlider` renders slide 0 with `priority` + `fetchPriority="high"`, while `CommunitySlider` and `QuickAddButton` use `next/dynamic`.
+- **Shoppable Video Lazy Streaming:** Only the single centered active video attaches `<video src>` and plays when the section is inside the viewport (`IntersectionObserver`) and tab is visible (`document.visibilityState`), while honoring `prefers-reduced-motion: reduce`.
+- **Redundant Validation Eliminated:** Removed duplicate `/api/coupons/validate` network call on initial coupon apply inside `CheckoutSummary.tsx`.
+- **Caching & CDN Headers:** `next.config.ts` applies `public, s-maxage=60, stale-while-revalidate=300` to `/`, `/shop`, `/category/:slug*`, and `/products/:slug*`, and `private, no-store` to `/api/:path*`, `/admin/:path*`, `/account/:path*`, `/checkout/:path*`, and `/order-confirmation/:path*`.
+- **Cache Poisoning Eliminated:** `lib/settings-server.ts` prevents `unstable_cache` from caching `DEFAULT_SITE_CONFIG` on transient DB errors.

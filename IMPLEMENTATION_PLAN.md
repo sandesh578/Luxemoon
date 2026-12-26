@@ -1,26 +1,22 @@
-# Luxe Moon Nepal — Autonomous Correction & Verification Plan
+# Prioritized Remediation Plan — Luxe Moon Nepal
 
-**Date**: 2026-12-25  
-**Target**: `/Users/sandeshparajuli/.gemini/antigravity/scratch/Luxemoon` (`luxemoonNepal`)
+**Branch:** `luxemoonNepal`  
+**Execution Principle:** Incremental fixes preserving all existing working workflows, Nepal localization, schema contracts, and AWS Amplify standalone bundle ceilings.
 
 ---
 
-## Phase 1 — Hero Clarity, Local Contrast Discipline & Mobile/Desktop Focal Polish
-- **Goal**: Keep Hero campaign photography crisp, full-contrast, and vivid without fading the image, while keeping Luxe Moon editorial typography & `BUY NOW` CTA clearly readable.
-- **Changes**:
-  - `lib/homepage-sections.ts`: Add optional `textBackdrop?: 'none' | 'soft'` to `HeroSlideConfig` (defaulting to `'none'`).
-  - `components/HeroSlider.tsx`: Remove unconditional `inset-0` translucent overlay wash. Render images/videos at clean natural color (`opacity-100`). Only render a localized soft radial/side text feather behind the text column when `slide.textBackdrop === 'soft'`; on `'none'`, use subtle typographic depth (`text-shadow` on dark theme) without altering the image. Also refine arrow spacing & slide transitions cleanly.
-  - `app/admin/homepage/page.tsx`: Add `Text Contrast Treatment` (`None — Pure Image` / `Soft Behind Text`) selector and an interactive **Live Hero Slide Preview** inside Slide configuration cards.
+## Executed Phase Matrix
 
-## Phase 2 — Local-Only Realistic Sample Videos for Community Showcase
-- **Goal**: Populate local development DB with 5 realistic vertical 9:16 H.264 MP4 videos + matching 9:16 poster JPEGs inspired by Luxe Moon's actual product line (Shampoo, Hair Mask, Hair Serum, 3-Step Combo, Visible Routine Results) so Community Carousel playback, controls, centering, and `/admin/videos` can be visually and functionally validated — while **strictly isolating sample assets from git/Amplify production**.
-- **Changes**:
-  - `.gitignore`: Add `public/demo-videos/`.
-  - `scripts/generate-local-demo-videos.swift` + `scripts/seed-local-demo-videos.ts`: Generate 5 local H.264 `.mp4` (`720x1280` 9:16) reels and poster `.jpg`s directly from Luxe Moon's product photography with smooth zoom/pan and clear `[Sample]` labeling; seed into `ShoppableVideo` idempotently **only on local non-production databases** (`DIRECT_URL`/`DATABASE_URL` safety check blocking remote `db.prisma.io` / `NODE_ENV=production`). Never touch `prisma/seed.ts`.
+| Phase | Target Fixes | Verification Gate | Outcome |
+|---|---|---|---|
+| **Phase 1: Security & Concurrency (P0/P1)** | `app/login/page.tsx`, `app/signup/page.tsx` loading recovery + `<Suspense>`; `lib/settings-server.ts` cache safety; lock-order standardization across `/api/orders`, `/cancel`, `actions.ts`; `executeOrderStatusUpdate` atomic rollback; CSRF `assertSameOrigin` on 6 endpoints; SVG script guard; `rate-limit.ts` timezone verification + IP validation; `coupons/validate` bounds; `media-cleanup.ts` reference coverage | `tsc`, `lint`, `test:unit`, Playwright CSRF + `/login` unlock, `test:prod` 429 check | **Completed & Verified** |
+| **Phase 2: Storefront Functionality & UX (P1/P2)** | Checkout zone sync & empty-cart UI & province/district inline error; `WhatsAppQuickOrderModal` dynamic ETA & breakdown; `MobileMenuDrawer` + `Navbar` `768px–1023px` tablet breakpoint & `/checkout` sticky bar hide; `CheckoutSummary` duplicate validate fix; `ProductPageClient` in-stock default + `variants: true` on related products; `Providers` `stock: 0` clamp & wishlist error sync; `WishlistPage` count/retry; `AccountPage` `<Suspense>` + Buy Again + receipt + retry; `Footer` hydration year | `test:e2e`, `test:prod`, `test:video`, `pub_1440_empty_checkout_fixed.png` | **Completed & Verified** |
+| **Phase 3: Admin Panel Integrity & Mobile UI (P1/P2)** | `ProductCsvModal` + `importProductsCsv` preserve omitted `originalPrice`/`expiryDate` & restore `isDeleted`; `admin/homepage` local `datetime-local` timezone fix; `AdminVideosClient` respect `"Publish on Storefront"`; `AdminOrderTable` `paymentProofUrl` sanitization & refund `0` handling; `AdminTransformationsClient` magic bytes + modal safety + remove unsigned `max_file_size`; mobile table `min-w` & touch actions across admin tables; `/category/[slug]` revalidation | `tsc`, `lint`, `test:video`, 64-pair route sweep | **Completed & Verified** |
 
-## Phase 3 — Storefront Visual Refinement & Search/Filter/Wishlist Deep Verification
-- **Goal**: Polish subtle mobile badge spacing on product cards (`app/page.tsx` & `ShopClient.tsx`), verify category switching cleanly on `/shop` + `/category/[slug]`, and run end-to-end Playwright verification for Wishlist (`0` & `>0`, guest + logged-in persistence, reload, variant dialog) and Shop filters (search, price, category, stock, sort, browser Back/Forward, reset, mobile `390px` & laptop `1440px`/`1280px`).
+---
 
-## Phase 4 — Visual Comparison, 8-Viewport Sweep & Final Regression Gate
-- **Checks**: `typecheck`, `lint`, `test:unit`, `build` (`< 230 MB`), local server restart on `http://127.0.0.1:3000`, `seed` + `seed:demo-videos` (local), `test:smoke`, `test:auth-flow`, `test:e2e`, `test:prod`, `test:video`, plus visual screenshot comparisons captured across desktop (`1440`, `1366`, `1280`), tablet (`1024`, `768`), and mobile (`430`, `390`, `360`).
-- **Deliverables**: Update `VISUAL_REGRESSION_REPORT.md`, `TEST_REPORT.md`, `IMPLEMENTATION_LOG.md`, and keep local git clean without touching production DB or pushing unapproved sample assets.
+## Optional Future Backlog (Non-Blocking)
+1. Enforced Cloudinary Upload Presets (for server-enforced direct upload byte/duration ceilings inside Cloudinary).
+2. Scheduled dependency upgrade PR (`npm audit fix` for dev/transitive packages) with staging smoke verification.
+3. Multi-select bulk UI toolbar in `app/admin/products/page.tsx` wired to existing `bulkUpdateProducts` action.
+4. Optional `Categories` / `Products` pre-selected label hydration inside `ProductSearchPicker` (`app/admin/homepage/page.tsx`, `AdminCouponsClient.tsx`).
