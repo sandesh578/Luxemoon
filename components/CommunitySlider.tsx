@@ -156,7 +156,12 @@ export function CommunityShowcaseCard({
     return '/products/combo.png';
   }, [review.posterUrl, review.mediaUrl, review.product?.image]);
 
-  const fallbackImage = !posterError ? resolvedPoster : '/products/combo.png';
+  const productFallbackImage = useMemo(
+    () => (review.product?.image ? optimizeImage(review.product.image) : '/products/combo.png'),
+    [review.product?.image]
+  );
+
+  const fallbackImage = !posterError ? resolvedPoster : productFallbackImage;
   const badgeText = review.creatorName
     ? review.creatorName
     : review.caption || review.title || null;
@@ -220,7 +225,6 @@ export function CommunityShowcaseCard({
                 loop
                 muted={isMuted}
                 playsInline
-                crossOrigin="anonymous"
               />
               {/* 44px touch-friendly top-right Mute & Play/Pause controls */}
               <div
