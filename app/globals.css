@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  --font-devanagari: "Noto Sans Devanagari", "Kohinoor Devanagari", "Devanagari Sangam MN", "Nirmala UI", "Mangal", sans-serif;
   --foreground-rgb: 92, 58, 33;
   --background-start-rgb: 246, 239, 231;
   --background-end-rgb: 246, 239, 231;

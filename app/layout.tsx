@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import type { Metadata } from "next";
-import { Playfair_Display, Lato, Noto_Sans_Devanagari } from "next/font/google";
+import { Playfair_Display, Lato } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { Navbar } from "@/components/Navbar";
@@ -68,12 +68,9 @@ const lato = Lato({
   display: "swap",          // Critical: prevents invisible text (FOIT) during font load
 });
 
-const notoDevanagari = Noto_Sans_Devanagari({
-  weight: ["400", "500", "600", "700"],
-  subsets: ["devanagari"],
-  variable: "--font-devanagari",
-  display: "swap",
-});
+// `--font-devanagari` is defined in app/globals.css via system Devanagari fallbacks
+// rather than `next/font/google`, because Google Fonts multi-script CSS URLs for
+// Noto Sans Devanagari can trigger a null regex match in Next 15's font loader.
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
@@ -188,7 +185,7 @@ export default async function RootLayout({
     <html lang={DEFAULT_LOCALE} suppressHydrationWarning>
       <head>
       </head>
-      <body className={`${playfair.variable} ${lato.variable} ${notoDevanagari.variable} font-sans bg-[#F6EFE7] text-[#5C3A21]`} suppressHydrationWarning>
+      <body className={`${playfair.variable} ${lato.variable} font-sans bg-[#F6EFE7] text-[#5C3A21]`} suppressHydrationWarning>
         <Providers config={config} initialLocale={DEFAULT_LOCALE}>
           <Navbar />
           <main className="min-h-screen">
